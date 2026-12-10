@@ -173,6 +173,33 @@ struct dev_context {
 	int32_t num_channels;      /* 8 or 16 channels */
 	double cur_threshold;    /* Current threshold value (0.6-1.5V/0.8-2.3V) */
 
+	/*
+	 * Which unit the threshold was last set in: 0 none, 1 the level at the
+	 * pins, 2 the level at the buffer board input. Both write the same DAC
+	 * code, so a capture that asks for both would end up with whichever
+	 * happened to be applied last; that is reported instead of guessed.
+	 */
+	uint8_t threshold_set_by;
+
+	/*
+	 * What the board reports it was last given. Asked for once, then kept:
+	 * both threshold keys describe the same DAC setting and there is no
+	 * point in a second round trip. -1 means the board could not tell.
+	 */
+	int8_t threshold_read_state;
+	uint16_t threshold_read_code;
+
+	/*
+	 * Per-channel glitch filter, in samples. It decides how the trigger
+	 * comparison reads the signal; filter_output additionally asks for the
+	 * samples handed to the session to be filtered too.
+	 */
+	uint8_t filter_width[16];
+	uint16_t filter_active;    /* channels with a width above 0 */
+	uint16_t filter_lag;       /* widest width, 0 when nothing is filtered */
+	gboolean filter_output;
+	struct sr_logic_filter_state filter;
+
 	/* ADC configuration */
 	uint8_t adc_width;         /* 8bit or 10bit */
 	enum adc_channel adc_channel;
@@ -259,7 +286,7 @@ SR_PRIV int ch32h417_libusb_get_logic_params(const struct sr_dev_inst *sdi,
  */
 SR_PRIV gboolean ch32h417_libusb_key_seq_changed(const struct sr_dev_inst *sdi);
 SR_PRIV int ch32h417_libusb_get_logic_level(const struct sr_dev_inst *sdi,
-	uint8_t *level);
+	uint16_t *level);
 
 SR_PRIV int ch32h417_libusb_set_adc_params(const struct sr_dev_inst *sdi);
 SR_PRIV int ch32h417_libusb_set_adc_channel(const struct sr_dev_inst *sdi);

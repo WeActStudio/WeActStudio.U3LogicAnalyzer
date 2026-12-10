@@ -247,6 +247,13 @@ QString SignalBase::display_name() const
 
 void SignalBase::set_name(QString name)
 {
+	/* An empty name is what the edit box holds the moment its last
+	 * character is deleted. libsigrok answers that with an argument error,
+	 * and an exception on the way out of an event handler ends the
+	 * program (see Application::notify), so the name it had is kept. */
+	if (name.isEmpty())
+		return;
+
 	if (channel_)
 		channel_->set_name(name.toUtf8().constData());
 
@@ -273,6 +280,31 @@ void SignalBase::set_color(QColor color)
 QColor SignalBase::bgcolor() const
 {
 	return bgcolor_;
+}
+
+unsigned int SignalBase::filter_samples() const
+{
+	return filter_samples_;
+}
+
+void SignalBase::set_filter_samples(unsigned int samples)
+{
+	if (samples > 100)
+		samples = 100;
+	if (samples == filter_samples_)
+		return;
+
+	filter_samples_ = samples;
+}
+
+QString SignalBase::trigger_type() const
+{
+	return trigger_type_;
+}
+
+void SignalBase::set_trigger_type(const QString &type)
+{
+	trigger_type_ = type;
 }
 
 QString SignalBase::get_error_message() const
@@ -581,6 +613,13 @@ void SignalBase::save_settings(QSettings &settings) const
 	settings.setValue("enabled", enabled());
 	settings.setValue("color", color().rgba());
 	settings.setValue("conversion_type", (int)conversion_type_);
+	settings.setValue("filter_samples", filter_samples_);
+	/*
+	 * Written even when empty: dropping the key instead would leave the
+	 * previous condition on disk, and clearing a trigger would bring it back
+	 * after the next start.
+	 */
+	settings.setValue("trigger_type", trigger_type_);
 
 	settings.setValue("conv_options", (int)(conversion_options_.size()));
 	int i = 0;
@@ -619,6 +658,12 @@ void SignalBase::restore_settings(QSettings &settings)
 
 	if (settings.contains("conversion_type"))
 		set_conversion_type((ConversionType)settings.value("conversion_type").toInt());
+
+	if (settings.contains("filter_samples"))
+		set_filter_samples(settings.value("filter_samples").toUInt());
+
+	if (settings.contains("trigger_type"))
+		trigger_type_ = settings.value("trigger_type").toString();
 
 	int conv_options = 0;
 	if (settings.contains("conv_options"))

@@ -784,6 +784,7 @@ libsigrok_la_LDFLAGS = -version-info $(SR_LIB_VERSION) -no-undefined
 library_includedir = $(includedir)/libsigrok
 library_include_HEADERS = \
 	include/libsigrok/libsigrok.h \
+	include/libsigrok/logic_filter.h \
 	include/libsigrok/proto.h
 nodist_library_include_HEADERS = \
 	include/libsigrok/version.h

@@ -56,6 +56,26 @@ const AgentPromptEntry AgentPrompts::EntriesZh[] = {
 		"要说清楚；结果中的 demo 是内置虚拟设备，不要算作真实硬件。"
 	},
 	{
+		"确认缓冲板与滤波设置",
+		"开始采集前先向用户确认两件事，答案会改变参数：一、被测信号是直接接到分析仪，"
+		"还是先经过缓冲板；二、信号里有没有窄毛刺需要滤掉。"
+		"接了缓冲板时，阈值按缓冲板一侧的电压给：-c buffer_threshold=<伏特>，"
+		"可设 0.697–2.300 V，共 24 档、间距 0.0697 V，超出范围直接报错，不会就近取整；"
+		"它与 voltage_threshold 是同一条直连路径的两种单位，buffer_threshold=2.30 等同"
+		"voltage_threshold=1.50-1.50，两者写一个即可。"
+		"没接缓冲板、直接接线时用 -c voltage_threshold=<引脚电平>-<同一电平>，范围 0.60–1.50 V。"
+		"滤毛刺用 -c logic_filter=N，单位是采样点：宽度不超过 N 的脉冲消失，宽于 N 的保留且"
+		"边沿位置不变，上限 100，也可以逐通道给（如 0,10,0,… 共 16 个值，0 表示该通道不滤）。"
+		"只写 logic_filter 时滤的仅是触发判定；要让保存下来的数据本身也是滤波后的，必须再加 "
+		"-c filter_output=1，否则文件里仍是原始采样。"
+		"同样时长的毛刺在高采样率下占的采样点更多：200 MHz 下 20 点只有 100 ns，4 MHz 下 20 点"
+		"是 5 µs，N 要按采样率换算，不要照抄。"
+		"多个设备选项用冒号连接："
+		"-c samplerate=200m:logic_filter=20:filter_output=1:buffer_threshold=2.30；"
+		"MCP 侧写映射：device_options={\"samplerate\": \"200m\", \"logic_filter\": \"20\", "
+		"\"filter_output\": true, \"buffer_threshold\": 2.3}。"
+	},
+	{
 		"采集波形并查看结果",
 		"用 u3logicanalyzer-cli 以 4 MHz 采样率采集 2000 个采样点，保存为 test.sr："
 		"-o test.sr（扩展名 .sr 会自动按 srzip 保存，不必再写 -O），然后用 "
@@ -112,6 +132,36 @@ const AgentPromptEntry AgentPrompts::EntriesEn[] = {
 		"device and does not count as hardware."
 	},
 	{
+		"Confirm the buffer board and the filter",
+		"Ask the user two things before a capture starts, because both change "
+		"the options: is the signal wired straight into the analyzer or "
+		"through a buffer board, and does it carry glitches narrow enough to "
+		"be filtered out. "
+		"With a buffer board the threshold is given on the buffer board side: "
+		"-c buffer_threshold=<volts>, settable from 0.697 to 2.300 V in 24 "
+		"steps 0.0697 V apart; a value outside that range is rejected rather "
+		"than rounded. It is the same direct path as voltage_threshold in "
+		"other units, so buffer_threshold=2.30 equals "
+		"voltage_threshold=1.50-1.50; set one of them, not both. "
+		"Wired directly, use -c voltage_threshold=<pin level>-<the same "
+		"level>, 0.60 to 1.50 V. "
+		"For glitches, -c logic_filter=N sets the width in samples: pulses N "
+		"samples wide or narrower disappear, wider ones survive with their "
+		"edges in place. N is capped at 100 and can be given per channel "
+		"(0,10,0,... sixteen values, 0 leaves that channel alone). "
+		"logic_filter alone filters what the trigger sees; to have the "
+		"recorded data filtered as well, add -c filter_output=1, otherwise "
+		"the file keeps the raw samples. "
+		"A glitch of a given length spans more samples the faster you sample "
+		"- 20 samples is 100 ns at 200 MHz but 5 us at 4 MHz - so scale N to "
+		"the rate instead of copying a number. "
+		"Separate device options with colons: -c "
+		"samplerate=200m:logic_filter=20:filter_output=1:buffer_threshold=2.30. "
+		"Over MCP pass a mapping: device_options={\"samplerate\": \"200m\", "
+		"\"logic_filter\": \"20\", \"filter_output\": true, "
+		"\"buffer_threshold\": 2.3}."
+	},
+	{
 		"Capture a waveform and show it",
 		"Capture 2000 samples at 4 MHz with u3logicanalyzer-cli into test.sr: "
 		"-o test.sr, where the .sr extension already selects srzip so -O is not "
@@ -153,6 +203,11 @@ const AgentPromptEntry AgentPrompts::EntriesEn[] = {
 		"to confirm the board shows up."
 	},
 };
+
+/* The two arrays list the same prompts in the same order, so one of them
+ * gives the count for both. */
+const int AgentPrompts::EntryCount =
+	int(sizeof(EntriesZh) / sizeof(EntriesZh[0]));
 
 AgentPrompts::AgentPrompts(QWidget *parent)
 	: QDialog(parent)

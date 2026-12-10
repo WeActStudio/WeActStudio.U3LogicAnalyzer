@@ -1211,8 +1211,10 @@ SR_API int sr_parse_sizestring(const char *sizestring, uint64_t *size)
 		case ' ':
 			break;
 		case '.':
+			/* strtod leaves s on the suffix character; the loop tail
+			 * advances s again and would swallow the unit. */
 			frac_part = g_ascii_strtod(s, &s);
-			break;
+			continue;
 		case 'k':
 		case 'K':
 			multiplier = SR_KHZ(1);
@@ -1250,8 +1252,16 @@ SR_API int sr_parse_sizestring(const char *sizestring, uint64_t *size)
 		*size += frac_part;
 	}
 
-	if (s && *s && g_ascii_strcasecmp(s, "Hz"))
-		return SR_ERR;
+	if (s && *s) {
+		/* The "Hz" suffix is optional, and spaces trail it rather than
+		 * precede it, so they are skipped after the suffix is consumed. */
+		if (g_ascii_strncasecmp(s, "Hz", 2) == 0)
+			s += 2;
+		while (*s == ' ')
+			s++;
+		if (*s)
+			return SR_ERR;
+	}
 
 	return SR_OK;
 }

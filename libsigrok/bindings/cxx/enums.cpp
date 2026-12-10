@@ -562,6 +562,9 @@ const ConfigKey ConfigKey::_LINK_STOP_REASON = ConfigKey(SR_CONF_LINK_STOP_REASO
 const ConfigKey ConfigKey::_KEY_START_STOP = ConfigKey(SR_CONF_KEY_START_STOP, "KEY_START_STOP");
 const ConfigKey ConfigKey::_KEY_PRESSED = ConfigKey(SR_CONF_KEY_PRESSED, "KEY_PRESSED");
 const ConfigKey ConfigKey::_LED_BRIGHTNESS = ConfigKey(SR_CONF_LED_BRIGHTNESS, "LED_BRIGHTNESS");
+const ConfigKey ConfigKey::_LOGIC_FILTER = ConfigKey(SR_CONF_LOGIC_FILTER, "LOGIC_FILTER");
+const ConfigKey ConfigKey::_FILTER_OUTPUT = ConfigKey(SR_CONF_FILTER_OUTPUT, "FILTER_OUTPUT");
+const ConfigKey ConfigKey::_BUFFER_THRESHOLD = ConfigKey(SR_CONF_BUFFER_THRESHOLD, "BUFFER_THRESHOLD");
 const ConfigKey * const ConfigKey::LOGIC_ANALYZER = &ConfigKey::_LOGIC_ANALYZER;
 const ConfigKey * const ConfigKey::OSCILLOSCOPE = &ConfigKey::_OSCILLOSCOPE;
 const ConfigKey * const ConfigKey::MULTIMETER = &ConfigKey::_MULTIMETER;
@@ -678,6 +681,9 @@ const ConfigKey * const ConfigKey::LINK_STOP_REASON = &ConfigKey::_LINK_STOP_REA
 const ConfigKey * const ConfigKey::KEY_START_STOP = &ConfigKey::_KEY_START_STOP;
 const ConfigKey * const ConfigKey::KEY_PRESSED = &ConfigKey::_KEY_PRESSED;
 const ConfigKey * const ConfigKey::LED_BRIGHTNESS = &ConfigKey::_LED_BRIGHTNESS;
+const ConfigKey * const ConfigKey::LOGIC_FILTER = &ConfigKey::_LOGIC_FILTER;
+const ConfigKey * const ConfigKey::FILTER_OUTPUT = &ConfigKey::_FILTER_OUTPUT;
+const ConfigKey * const ConfigKey::BUFFER_THRESHOLD = &ConfigKey::_BUFFER_THRESHOLD;
 template<> const SR_API std::map<const enum sr_configkey, const ConfigKey * const> EnumValue<ConfigKey, enum sr_configkey>::_values = {
 	{SR_CONF_LOGIC_ANALYZER, ConfigKey::LOGIC_ANALYZER},
 	{SR_CONF_OSCILLOSCOPE, ConfigKey::OSCILLOSCOPE},
@@ -795,6 +801,9 @@ template<> const SR_API std::map<const enum sr_configkey, const ConfigKey * cons
 	{SR_CONF_KEY_START_STOP, ConfigKey::KEY_START_STOP},
 	{SR_CONF_KEY_PRESSED, ConfigKey::KEY_PRESSED},
 	{SR_CONF_LED_BRIGHTNESS, ConfigKey::LED_BRIGHTNESS},
+	{SR_CONF_LOGIC_FILTER, ConfigKey::LOGIC_FILTER},
+	{SR_CONF_FILTER_OUTPUT, ConfigKey::FILTER_OUTPUT},
+	{SR_CONF_BUFFER_THRESHOLD, ConfigKey::BUFFER_THRESHOLD},
 };
 #include <config.h>
 

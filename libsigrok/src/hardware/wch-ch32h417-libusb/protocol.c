@@ -452,9 +452,15 @@ SR_PRIV gboolean ch32h417_libusb_key_seq_changed(const struct sr_dev_inst *sdi)
  * Get the logic analyzer threshold level
  */
 SR_PRIV int ch32h417_libusb_get_logic_level(const struct sr_dev_inst *sdi,
-								  uint8_t *level)
+								  uint16_t *level)
 {
-	uint8_t data = 0;
+	/*
+	 * The firmware keeps the sixteen bit value it was last given and hands
+	 * it back unchanged, so both bytes are needed: the low byte carries the
+	 * DAC code, and on the b5 board the high byte is the "direct" flag.
+	 * Asking for one byte used to return only the flag.
+	 */
+	uint8_t data[2] = {0};
 	int len = 0;
 	int ret;
 
@@ -462,14 +468,19 @@ SR_PRIV int ch32h417_libusb_get_logic_level(const struct sr_dev_inst *sdi,
 	if (ret != SR_OK)
 		return ret;
 
-	ret = ch32h417_libusb_receive_response((struct sr_dev_inst *)sdi, RESP_GET_LOGIC_LEVEL, &data, 1, &len);
+	ret = ch32h417_libusb_receive_response((struct sr_dev_inst *)sdi, RESP_GET_LOGIC_LEVEL, data, 2, &len);
 	if (ret != SR_OK)
 		return ret;
 
-	if (level)
-		*level = data;
+	if (len < 2) {
+		sr_dbg("Threshold read back %d byte(s), firmware predates the two byte answer", len);
+		return SR_ERR_NA;
+	}
 
-	sr_dbg("Got logic level: %d", data);
+	if (level)
+		*level = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+
+	sr_dbg("Got logic level: 0x%04x", (unsigned int)(((uint16_t)data[0] << 8) | data[1]));
 
 	return SR_OK;
 }
@@ -947,6 +958,9 @@ static gpointer data_read_thread(gpointer arg)
 	unsigned long transfer_count, total_data_len;
 	unsigned long length;
 	uint8_t *buffer;
+	uint8_t *work;
+	uint8_t *filter_buf = NULL;
+	uint64_t written;
 	size_t unitsize;
 	unsigned int num_samples;
 	int trigger_offset, pre_trigger_samples, cur_sample_count, processed_samples;
@@ -1055,12 +1069,58 @@ static gpointer data_read_thread(gpointer arg)
 		}
 
 		/*
+		 * The read reports how much arrived, and nothing guarantees it fits
+		 * the buffer that was handed over. The length also becomes the
+		 * number of samples passed on, so it has to stay inside what was
+		 * allocated. The CH375 backend clamps the same way; without it the
+		 * two drivers differ in what a short report does.
+		 */
+		if (length > (unsigned long)devc->buffer_size) {
+			sr_warn("Read %lu bytes, more than the %lu byte buffer",
+				length, (unsigned long)devc->buffer_size);
+			length = (unsigned long)devc->buffer_size;
+		}
+
+		/*
 		 * A sample is unitsize bytes. A trailing partial sample cannot be
 		 * used, and keeping it would shift every sample after it by a byte.
 		 */
 		length -= length % unitsize;
 
 		cur_sample_count = length / unitsize;
+
+		/*
+		 * When filtered samples are what the session asked for, the whole
+		 * capture runs in the filtered domain: the trigger comparison, the
+		 * pre-trigger window and the samples sent out all see the same
+		 * stream, so no position has to be translated between domains.
+		 * The filter hands out a sample only once the width after it has
+		 * arrived, so the stream starts `lag` samples in and ends `lag`
+		 * samples short; both ends are a single width, not a per-packet
+		 * loss.
+		 */
+		work = buffer;
+		if (devc->filter_active && devc->filter_output &&
+				devc->mode == MODE_LOGIC_ANALYZER) {
+			if (!filter_buf) {
+				filter_buf = g_try_malloc(devc->buffer_size);
+				if (!filter_buf) {
+					/*
+					 * Nobody is going to consume the data any more, so the
+					 * capture has to end here rather than wait for a stop
+					 * that would never come.
+					 */
+					sr_err("Failed to allocate filter buffer");
+					acquisition_set_aborted(devc, TRUE);
+					break;
+				}
+			}
+			written = sr_logic_filter_transform(&devc->filter, buffer,
+				filter_buf, cur_sample_count, (unsigned int)unitsize);
+			work = filter_buf;
+			cur_sample_count = (int)written;
+			length = (unsigned long)(written * unitsize);
+		}
 
 		/* Trigger handling */
 	check_trigger:
@@ -1081,14 +1141,14 @@ static gpointer data_read_thread(gpointer arg)
 				if (devc->limit_samples && devc->sent_samples + num_samples > devc->limit_samples)
 					num_samples = devc->limit_samples - devc->sent_samples;
 
-				devc->send_data_proc(sdi, (uint8_t *)buffer + processed_samples * unitsize,
+				devc->send_data_proc(sdi, work + processed_samples * unitsize,
 					num_samples * unitsize, unitsize);
 				devc->sent_samples += num_samples;
 				processed_samples += num_samples;
 			}
 		} else {
 			trigger_offset = soft_trigger_logic_check(devc->stl,
-				buffer + processed_samples * unitsize,
+				work + processed_samples * unitsize,
 				length - processed_samples * unitsize,
 				&pre_trigger_samples);
 			if (trigger_offset > -1) {
@@ -1100,7 +1160,7 @@ static gpointer data_read_thread(gpointer arg)
 						devc->sent_samples + num_samples > devc->limit_samples)
 					num_samples = devc->limit_samples - devc->sent_samples;
 
-				devc->send_data_proc(sdi, (uint8_t *)buffer
+				devc->send_data_proc(sdi, work
 						+ processed_samples * unitsize
 						+ trigger_offset * unitsize,
 						num_samples * unitsize, unitsize);
@@ -1142,6 +1202,7 @@ static gpointer data_read_thread(gpointer arg)
 
 			acquisition_set_aborted(devc, TRUE);
 			g_free(buffer);
+			g_free(filter_buf);
 			sr_dbg("data_read_thread EXIT (frame limit)");
 			return NULL;
 		}
@@ -1171,6 +1232,7 @@ static gpointer data_read_thread(gpointer arg)
 				devc->link_stop_reason == LINK_STOP_NONE ?
 					"stopped by the key" : "device may have stopped");
 		g_free(buffer);
+		g_free(filter_buf);
 		/* Flag the thread as exiting; the timer callback handles the stop */
 		acquisition_set_aborted(devc, TRUE);
 		sr_dbg("data_read_thread EXIT (dead link)");
@@ -1178,6 +1240,7 @@ static gpointer data_read_thread(gpointer arg)
 	}
 
 	g_free(buffer);
+	g_free(filter_buf);
 	sr_dbg("Data read thread exiting");
 
 	return NULL;
@@ -1453,6 +1516,19 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 		}
 	}
 
+	/*
+	 * The output filter carries state from one transfer to the next, so a
+	 * new capture has to start from its own first sample instead of
+	 * inheriting the level the previous one ended on.
+	 */
+	if (devc->filter_active && devc->filter_output &&
+			devc->mode == MODE_LOGIC_ANALYZER) {
+		size_t us = (devc->sample_width == SAMPLE_WIDTH_16BIT) ? 2 : 1;
+
+		sr_logic_filter_reset(&devc->filter, devc->filter_width,
+			(unsigned int)devc->num_channels, (unsigned int)us);
+	}
+
 	/* Configure the trigger */
 	if ((trigger = sr_session_trigger_get(sdi->session)))
 	{
@@ -1487,6 +1563,15 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 			stop_upload_ring(devc, pipe_num);
 			return SR_ERR_MALLOC;
 		}
+		/*
+		 * The trigger has to judge the filtered signal, but the samples
+		 * it hands to the session stay raw: when filter_output asks for
+		 * filtered data the buffer is rewritten below, and letting the
+		 * trigger filter an already filtered stream would only cost time.
+		 */
+		if (devc->filter_active && !devc->filter_output)
+			soft_trigger_logic_set_filter(devc->stl, devc->filter_width,
+				(uint16_t)devc->num_channels);
 		devc->trigger_fired = FALSE;
 	}
 	else

@@ -43,6 +43,7 @@
 #include <QSettings>
 #include <QString>
 #include <QElapsedTimer>
+#include <QTimer>
 
 #ifdef ENABLE_FLOW
 #include <gstreamermm.h>
@@ -173,6 +174,35 @@ public:
 	QString name() const;
 	void set_name(QString name);
 
+	/**
+	 * Apply the per-channel glitch filter widths the signals carry to the
+	 * data segments and, when the device takes it, to the device as well.
+	 * Drawing, decoding and the trigger then all work from the same widths.
+	 */
+	void apply_channel_filters();
+
+	/**
+	 * Restart the decoders so that they see the data as it is now. Called
+	 * after a filter width change, which alters what the decoder reads
+	 * without a single sample having arrived.
+	 */
+	void restart_decoding();
+
+	/**
+	 * Re-apply the filter widths and let the decoders run again, in that
+	 * order and with the decoders stopped in between. The segments are
+	 * rewritten while the decoders are down, which is what keeps a decoder
+	 * from reading a half-built segment.
+	 */
+	void refilter();
+
+	/**
+	 * Ask for a rebuild once the panel has settled. One rebuild covers every
+	 * channel, so a burst of changes - several channels, or a spin box
+	 * stepped through a range - has to be collected before it starts; doing
+	 * it per change walks the whole capture once for each of them.
+	 */
+	void schedule_refilter();
 	QString save_path() const;
 	void set_save_path(QString path);
 
@@ -262,6 +292,14 @@ public:
 
 	double get_samplerate() const;
 
+	/*
+	 * The rate the device is set to, known before the first capture. Zero when
+	 * nothing has been read from a device yet. get_samplerate() answers 1 as a
+	 * last resort so that sample counts stay usable as time, which is not a
+	 * rate anything can be computed from.
+	 */
+	double device_samplerate() const;
+
 	uint32_t get_highest_segment_id() const;
 	uint64_t get_segment_sample_count(uint32_t segment_id) const;
 
@@ -301,6 +339,13 @@ public:
 	MetadataObjManager* metadata_obj_manager();
 
 	void update_signals();
+
+	/*
+	 * Hand the widths the signals carry to one segment. A segment created
+	 * while a capture is running starts with them, otherwise the first
+	 * samples of a frame would be drawn unfiltered and then jump.
+	 */
+	void apply_filter_widths(const shared_ptr<data::LogicSegment> &segment);
 
 private:
 	void set_capture_state(capture_state state);
@@ -379,6 +424,15 @@ Q_SIGNALS:
 	void mainwindow_close_decoder_dock(Session *session);
 
 	/*
+	 * A width change re-filters the whole capture on the GUI thread, which
+	 * takes long enough that the window would look hung. These bracket that
+	 * work so the window can cover itself while it runs.
+	 */
+	void filter_rebuild_started();
+	void filter_rebuild_progress(int percent);
+	void filter_rebuild_finished();
+
+	/*
 	 * Emitted when the driver stopped a capture because the link could not
 	 * deliver the configured sample rate, or because the device stopped
 	 * sending data early. reason is one of the LinkStopReason values. Sent
@@ -395,6 +449,7 @@ public Q_SLOTS:
 	void on_renew_last_decoder_name(QString name);
 private Q_SLOTS:
 	void on_notify_acq_done();
+	void on_refilter_timeout();
 
 #ifdef ENABLE_DECODE
 	void on_new_decoders_selected(vector<const srd_decoder*> decoders);
@@ -417,6 +472,10 @@ private:
 
 	mutable mutex sampling_mutex_; //!< Protects access to capture_state_
 	capture_state capture_state_;
+
+	/* Collects filter width changes: the rebuild covers every channel, so a
+	 * burst of them has to become one pass over the capture. */
+	QTimer refilter_timer_;
 
 	vector< shared_ptr<data::SignalBase> > signalbases_;
 	unordered_set< shared_ptr<data::SignalData> > all_signal_data_;

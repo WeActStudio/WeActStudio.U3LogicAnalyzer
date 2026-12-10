@@ -294,6 +294,12 @@ static struct sr_key_info sr_key_info_config[] = {
 		"key pressed", NULL},
 	{SR_CONF_LED_BRIGHTNESS, SR_T_UINT64, "led_brightness",
 		"LED brightness", NULL},
+	{SR_CONF_LOGIC_FILTER, SR_T_STRING, "logic_filter",
+		"Per-channel glitch filter width in samples", NULL},
+	{SR_CONF_FILTER_OUTPUT, SR_T_BOOL, "filter_output",
+		"Send filtered samples", NULL},
+	{SR_CONF_BUFFER_THRESHOLD, SR_T_FLOAT, "buffer_threshold",
+		"Buffer board threshold voltage", NULL},
 	ALL_ZERO
 };
 

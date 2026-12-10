@@ -48,6 +48,13 @@ using std::min;
 using std::shared_ptr;
 using std::vector;
 
+/*
+ * How much of a rebuild the filtering pass accounts for. It walks every
+ * sample, the mip map that follows only every eighth, so the bar moves at
+ * roughly the same speed in both halves.
+ */
+static const int kFilterShare = 70;
+
 using sigrok::Logic;
 
 namespace pv {
@@ -419,6 +426,8 @@ void LogicSegment::append_payload(void *data, uint64_t data_size)
 		return;
 	}
 	// Generate the first mip-map from the data
+	if (filter_active_)
+		advance_filter_locked();
 	append_payload_to_mipmap();
 	if (sample_count > 1)
 		owner_.notify_samples_added(SharedPtrToSegment(shared_from_this()),
@@ -498,6 +507,246 @@ void LogicSegment::get_samples(int64_t start_sample,
 	get_raw_samples(start_sample, (end_sample - start_sample), dest);
 }
 
+bool LogicSegment::has_filter() const
+{
+	return filter_active_ != 0;
+}
+
+unsigned int LogicSegment::filter_width(unsigned int channel) const
+{
+	return channel < SR_LOGIC_FILTER_MAX_CHANNELS ? filter_width_[channel] : 0;
+}
+
+void LogicSegment::set_filter_widths(const uint8_t *widths, unsigned int channels)
+{
+	lock_guard<recursive_mutex> lock(mutex_);
+
+	uint16_t active = 0;
+	bool changed = false;
+
+	if (channels == 0)
+		channels = channel_num_;
+	if (channels > channel_num_)
+		channels = channel_num_;
+	if (channels > SR_LOGIC_FILTER_MAX_CHANNELS)
+		channels = SR_LOGIC_FILTER_MAX_CHANNELS;
+	if (channels != filter_channels_) {
+		filter_channels_ = channels;
+		changed = true;
+	}
+
+	for (unsigned int i = 0; i < SR_LOGIC_FILTER_MAX_CHANNELS; i++) {
+		uint8_t w = (widths && i < channels) ? widths[i] : 0;
+
+		if (w > SR_LOGIC_FILTER_MAX_WIDTH)
+			w = SR_LOGIC_FILTER_MAX_WIDTH;
+		if (w != filter_width_[i])
+			changed = true;
+		filter_width_[i] = w;
+		if (w)
+			active |= (uint16_t)(1u << i);
+	}
+
+	filter_active_ = active;
+
+	if (!changed)
+		return;
+
+	/*
+	 * Everything filtered so far was judged with the old widths. Rebuilding
+	 * is what makes a width change show up on data that is already there.
+	 */
+	std::vector<uint8_t>().swap(filtered_);
+	filtered_samples_ = 0;
+	sr_logic_filter_reset(&filter_state_, filter_width_.data(), filter_channels_,
+		unit_size_);
+
+	if (sample_count_ > 0)
+		rebuild_filter_locked();
+}
+
+void LogicSegment::get_samples_filtered(uint64_t start_sample, uint64_t count,
+	uint8_t *dest) const
+{
+	if (!count || !dest)
+		return;
+
+	lock_guard<recursive_mutex> lock(mutex_);
+
+	if (!filter_active_) {
+		get_raw_samples(start_sample, count, dest);
+		return;
+	}
+
+	if (start_sample >= sample_count_)
+		return;
+	if (count > sample_count_ - start_sample)
+		count = sample_count_ - start_sample;
+
+	const uint64_t done = min(count, filtered_samples_ > start_sample
+		? filtered_samples_ - start_sample : 0);
+
+	if (done)
+		memcpy(dest, filtered_.data() + (size_t)(start_sample * unit_size_),
+			(size_t)(done * unit_size_));
+	if (done < count)
+		get_raw_samples(start_sample + done, count - done,
+			dest + (size_t)(done * unit_size_));
+}
+
+void LogicSegment::set_progress_callback(std::function<void(int)> callback)
+{
+	lock_guard<recursive_mutex> lock(mutex_);
+	progress_callback_ = std::move(callback);
+}
+
+void LogicSegment::advance_filter_locked()
+{
+	if (!filter_active_)
+		return;
+
+	const unsigned int us = unit_size_;
+	const uint64_t from = filter_state_.pos;
+
+	if (from >= sample_count_)
+		return;
+
+	const uint64_t count = sample_count_ - from;
+	const size_t base = filtered_samples_ * us;
+
+	filtered_.resize(base + (size_t)(count * us));
+
+	/*
+	 * get_raw_samples() hands back one sample per unit_size bytes even for
+	 * the layouts that pack several samples into a byte, which is exactly
+	 * the shape the filter works on.
+	 *
+	 * Fed in slices rather than in one go: a rebuild of a long capture runs
+	 * for seconds on the GUI thread, and a single call would keep the
+	 * progress bar at zero for all of it. The filter carries its state
+	 * across calls by design, so slicing changes nothing but the timing.
+	 */
+	const uint64_t slice = 1u << 20;
+	std::vector<uint8_t> raw((size_t)(min(slice, count) * us));
+
+	for (uint64_t done = 0; done < count; ) {
+		const uint64_t part = min(slice, count - done);
+
+		get_raw_samples(from + done, part, raw.data());
+
+		const uint64_t written = sr_logic_filter_transform(&filter_state_,
+			raw.data(), filtered_.data() + (size_t)(filtered_samples_ * us),
+			part, us);
+
+		filtered_samples_ += written;
+		done += part;
+
+		report_progress((int)(done * kFilterShare / count));
+	}
+
+	filtered_.resize((size_t)(filtered_samples_ * us));
+}
+
+void LogicSegment::finalize_filter_locked()
+{
+	if (!filter_active_)
+		return;
+
+	const unsigned int us = unit_size_;
+
+	if (filtered_samples_ >= sample_count_)
+		return;
+
+	/*
+	 * The last samples of a capture have nothing after them to judge them.
+	 * Each channel falls back on its own width here rather than on the
+	 * widest one: a channel set to 1 is settled one sample later, and
+	 * freezing it for the whole `lag` would lose the tail of a narrow
+	 * channel that sits next to a wide one. Where the remaining samples of a
+	 * channel are all the same level, the raw value is right; otherwise the
+	 * last settled level stands. A width of 0 keeps its samples untouched.
+	 */
+	const uint64_t base = filtered_samples_;
+	const uint64_t missing = sample_count_ - base;
+
+	filtered_.resize((size_t)(sample_count_ * us));
+
+	std::vector<uint8_t> tail((size_t)(missing * us));
+	get_raw_samples(base, missing, tail.data());
+
+	for (uint64_t i = 0; i < missing; i++) {
+		const uint64_t y = unpack_sample(tail.data() + (size_t)(i * us));
+		uint64_t out = y;
+		uint16_t decide = filter_state_.enabled;
+
+		while (decide) {
+			const unsigned int c = sr_ctz16(decide);
+			const uint64_t bit = 1ULL << c;
+			const uint64_t w = filter_width_[c];
+			bool changes = false;
+			uint64_t k;
+
+			decide = (uint16_t)(decide & ~(1u << c));
+
+			for (k = 1; k <= w && i + k < missing; k++) {
+				const uint64_t next =
+					unpack_sample(tail.data() + (size_t)((i + k) * us));
+				if ((next ^ y) & bit) {
+					changes = true;
+					break;
+				}
+			}
+
+			if (changes)
+				/* A change inside the window: keep the settled level. */
+				out = (out & ~bit) | ((uint64_t)filter_state_.last_y & bit);
+		}
+
+		pack_sample(filtered_.data() + (size_t)((base + i) * us), out);
+	}
+	filtered_samples_ = sample_count_;
+}
+
+void LogicSegment::rebuild_filter_locked()
+{
+	std::vector<uint8_t>().swap(filtered_);
+	filtered_samples_ = 0;
+	sr_logic_filter_reset(&filter_state_, filter_width_.data(), filter_channels_,
+		unit_size_);
+
+	/*
+	 * Turning the filter off has to put the mip map back on the raw samples.
+	 * The map is what the zoomed-out view and the decoder's constant-range
+	 * check read, and leaving it empty would make both fall back to walking
+	 * every sample or to answering "not constant" for good.
+	 */
+	if (!filter_active_) {
+		free_mipmaps_locked();
+		append_payload_to_mipmap();
+		report_progress(100);
+		return;
+	}
+
+	advance_filter_locked();
+	finalize_filter_locked();
+	rebuild_mipmap_from_filtered_locked();
+	report_progress(100);
+}
+
+void LogicSegment::set_complete()
+{
+	{
+		lock_guard<recursive_mutex> lock(mutex_);
+
+		if (filter_active_) {
+			finalize_filter_locked();
+			advance_mipmap_from_filtered_locked();
+		}
+	}
+
+	Segment::set_complete();
+}
+
 bool LogicSegment::is_range_constant(uint64_t start, uint64_t count) const
 {
 	if (count == 0)
@@ -518,6 +767,20 @@ bool LogicSegment::is_range_constant(uint64_t start, uint64_t count) const
 
 	const uint8_t* ds_data = (const uint8_t*)mip_map_[0].data;
 	const uint64_t ds_length = mip_map_[0].data_length;
+
+	/*
+	 * The blocks below are cut from the mip map, which already carries the
+	 * filtered levels; the two partial blocks at either end are read sample
+	 * by sample and have to come from the same place, or a glitch that the
+	 * map has dropped would still make the range look busy.
+	 */
+	auto read_level = [this](uint64_t index, uint8_t *buf) {
+		if (filter_active_ && index < filtered_samples_)
+			memcpy(buf, filtered_.data() + (size_t)(index * unit_size_),
+				unit_size_);
+		else
+			get_raw_samples(index, 1, buf);
+	};
 
 	// Range of fully-aligned mip-map blocks
 	uint64_t first_full_block = ((start + scale - 1) / scale) * scale;  // ceil to block boundary
@@ -550,8 +813,8 @@ bool LogicSegment::is_range_constant(uint64_t start, uint64_t count) const
 		// Read first and last sample of head range, compare
 		uint8_t first_buf[8] = {0}, last_buf[8] = {0};
 		if (head_end - start > 1) {
-			get_raw_samples(start, 1, first_buf);
-			get_raw_samples(head_end - 1, 1, last_buf);
+			read_level(start, first_buf);
+			read_level(head_end - 1, last_buf);
 			for (unsigned int b = 0; b < usize; b++) {
 				if (first_buf[b] != last_buf[b])
 					return false;
@@ -567,8 +830,8 @@ bool LogicSegment::is_range_constant(uint64_t start, uint64_t count) const
 		// Read first and last sample of tail range, compare
 		uint8_t first_buf[8] = {0}, last_buf[8] = {0};
 		if (tail_end - tail_start > 1) {
-			get_raw_samples(tail_start, 1, first_buf);
-			get_raw_samples(tail_end - 1, 1, last_buf);
+			read_level(tail_start, first_buf);
+			read_level(tail_end - 1, last_buf);
 			for (unsigned int b = 0; b < usize; b++) {
 				if (first_buf[b] != last_buf[b])
 					return false;
@@ -951,6 +1214,72 @@ bool LogicSegment::find_nearest_edge_left(uint64_t origin_sample, int sig_index,
     return false;
 }
 
+bool LogicSegment::get_change_extents(uint64_t sig_mask, uint64_t &first,
+	uint64_t &last) const
+{
+	lock_guard<recursive_mutex> lock(mutex_);
+
+	const uint64_t count = sample_count_.load();
+	const uint64_t blocks = mip_map_[0].length;
+
+	if (!count || !mip_map_[0].data || !blocks)
+		return false;
+
+	/*
+	 * A run is a stretch of blocks that keep changing; a quarter of a
+	 * percent of quiet blocks in between is still the same burst. Anything
+	 * longer starts a new run, so one edge at the start of the capture no
+	 * longer drags the answer across the whole of it.
+	 */
+	const uint64_t gap_limit = max<uint64_t>(1, blocks / 400);
+
+	uint64_t best_lo = 0, best_hi = 0, best_hits = 0;
+	uint64_t run_lo = 0, run_last = 0, run_hits = 0, gap = 0;
+	bool in_run = false;
+
+	for (uint64_t i = 0; i < blocks; i++) {
+		if (!(get_subsample(0, i) & sig_mask)) {
+			if (in_run && ++gap > gap_limit) {
+				if (run_hits > best_hits) {
+					best_hits = run_hits;
+					best_lo = run_lo;
+					best_hi = run_last;
+				}
+
+				in_run = false;
+				run_hits = 0;
+				gap = 0;
+			}
+
+			continue;
+		}
+
+		if (!in_run) {
+			in_run = true;
+			run_lo = i;
+			run_hits = 0;
+		}
+
+		gap = 0;
+		run_last = i;
+		run_hits++;
+	}
+
+	if (in_run && run_hits > best_hits) {
+		best_hits = run_hits;
+		best_lo = run_lo;
+		best_hi = run_last;
+	}
+
+	if (!best_hits)
+		return false;
+
+	first = best_lo * MipMapScaleFactor;
+	last = min((best_hi + 1) * MipMapScaleFactor, count);
+
+	return true;
+}
+
 void LogicSegment::get_surrounding_edges(vector<EdgePair> &dest,
 	uint64_t origin_sample, float min_length, int sig_index)
 {
@@ -1062,10 +1391,151 @@ bool channel_switch_2(uint8_t* pSoure, uint64_t lBufferSize, uint8_t* pDest)
 	return true;
 }
 
+void LogicSegment::advance_higher_mipmaps_locked()
+{
+	for (unsigned int level = 1; level < ScaleStepCount; level++) {
+		MipMapLevel &m = mip_map_[level];
+		const MipMapLevel &ml = mip_map_[level - 1];
+		uint64_t prev_length = m.length;
+
+		m.length = ml.length / MipMapScaleFactor;
+
+		if (m.length == prev_length)
+			break;
+
+		if (!wch_reallocate_mipmap_level(m, level)) {
+			m.length = prev_length;
+			return;
+		}
+
+		const uint8_t *src_ptr = (uint8_t*)ml.data +
+			unit_size_ * prev_length * MipMapScaleFactor;
+		const uint8_t *const end_dest_ptr =
+			(uint8_t*)m.data + unit_size_ * m.length;
+
+		for (uint8_t *dest_ptr = (uint8_t*)m.data +
+				unit_size_ * prev_length;
+				dest_ptr < end_dest_ptr;
+				dest_ptr += unit_size_) {
+			uint64_t accumulator = 0;
+			unsigned int diff_counter = MipMapScaleFactor;
+
+			while (diff_counter-- > 0) {
+				accumulator |= unpack_sample(src_ptr);
+				src_ptr += unit_size_;
+			}
+			pack_sample(dest_ptr, accumulator);
+		}
+	}
+}
+
+/*
+ * The mip map has to be built from what is drawn, not from what is stored: a
+ * thumbnail that still shows a glitch while the zoomed waveform does not would
+ * be two answers to one question.
+ */
+void LogicSegment::advance_mipmap_from_filtered_locked(int pct_from, int pct_to)
+{
+	if (bad_memory_ || !filter_active_)
+		return;
+
+	MipMapLevel &m0 = mip_map_[0];
+	const uint64_t prev_length = m0.length;
+	const uint64_t new_length = filtered_samples_ / MipMapScaleFactor;
+
+	if (new_length == prev_length)
+		return;
+
+	m0.length = new_length;
+	if (!wch_reallocate_mipmap_level(m0, 0)) {
+		m0.length = prev_length;
+		return;
+	}
+
+	/*
+	 * A level 0 entry holds the channels that changed inside the block, the
+	 * same answer downsampleT() gives for the raw path. OR-ing the samples
+	 * instead marks a channel that merely stays high, and the renderer reads
+	 * a set bit as "an edge is in this block": a clock that idles high came
+	 * out as a solid band and its fast-forward never skipped anything, which
+	 * is what made that view repaint at a full core.
+	 */
+	uint16_t prev = 0;
+
+	if (prev_length)
+		prev = (uint16_t)unpack_sample(filtered_.data() +
+			(size_t)((prev_length * MipMapScaleFactor - 1) * unit_size_));
+
+	const uint64_t span = new_length - prev_length;
+	int reported = pct_from;
+
+	for (uint64_t i = prev_length; i < new_length; i++) {
+		uint16_t accumulator = 0;
+
+		for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
+			const uint16_t sample = (uint16_t)unpack_sample(
+				filtered_.data() + (size_t)((i * MipMapScaleFactor + k) *
+				unit_size_));
+			accumulator = (uint16_t)(accumulator | (prev ^ sample));
+			prev = sample;
+		}
+		pack_sample((uint8_t*)m0.data + (size_t)(i * unit_size_),
+			accumulator);
+
+		/* One report per percent: the callback redraws the window, and
+		 * doing that per block would cost more than the work itself. */
+		if (pct_from >= 0) {
+			const int percent = pct_from +
+				(int)((i - prev_length) * (uint64_t)(pct_to - pct_from) / span);
+			if (percent > reported) {
+				reported = percent;
+				report_progress(percent);
+			}
+		}
+	}
+
+	advance_higher_mipmaps_locked();
+}
+
+void LogicSegment::free_mipmaps_locked()
+{
+	for (unsigned int level = 0; level < ScaleStepCount; level++) {
+		free(mip_map_[level].data);
+		mip_map_[level].data = nullptr;
+		mip_map_[level].data_length = 0;
+		mip_map_[level].length = 0;
+		mipmapAppendLength_[level] = 0;
+	}
+
+	/*
+	 * A rebuild starts again at sample 0, so the half finished block the
+	 * incremental path was holding describes samples that are about to be
+	 * read a second time. Left in place it would shift every block boundary
+	 * by that offset and put a wrong entry at the start of the map.
+	 */
+	last_append_sample_ = 0;
+	last_append_accumulator_ = 0;
+	last_append_extra_ = 0;
+}
+
+void LogicSegment::rebuild_mipmap_from_filtered_locked()
+{
+	if (bad_memory_)
+		return;
+
+	free_mipmaps_locked();
+	advance_mipmap_from_filtered_locked(kFilterShare, 100);
+}
+
 void LogicSegment::append_payload_to_mipmap()
 {
 	if (bad_memory_)
 		return;
+
+	if (filter_active_) {
+		advance_mipmap_from_filtered_locked();
+		return;
+	}
 
 	MipMapLevel &m0 = mip_map_[0];
 	uint64_t prev_length;
@@ -1288,6 +1758,17 @@ uint64_t LogicSegment::get_unpacked_sample(uint64_t index) const
 
 	// assert(unit_size_ <= 8);  // 8 * 8 = 64 channels
 	uint8_t data[8] = {0};
+
+	/*
+	 * While a capture is running the last samples of the filter are still
+	 * waiting for the data after them; those few read as raw rather than as
+	 * the level the previous settled sample had.
+	 */
+	if (filter_active_ && index < filtered_samples_) {
+		memcpy(data, filtered_.data() + (size_t)(index * unit_size_),
+			unit_size_);
+		return unpack_sample(data);
+	}
 
 	get_raw_samples(index, 1, data);
 	return unpack_sample(data);

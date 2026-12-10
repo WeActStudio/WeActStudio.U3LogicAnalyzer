@@ -242,6 +242,23 @@ public:
 	QColor bgcolor() const;
 
 	/**
+	 * Glitch filter width of a logic channel, in samples. Kept here rather
+	 * than on the view because it changes what the data means, not how it is
+	 * drawn: the same channel shown twice must answer the same number.
+	 */
+	unsigned int filter_samples() const;
+	void set_filter_samples(unsigned int samples);
+
+	/**
+	 * Trigger condition of a logic channel, as the keyword used in the
+	 * settings file ("low", "high", "raising", "falling", "change"). It lives
+	 * here for the same reason as the filter: a trigger belongs to the
+	 * device, not to a view of the data.
+	 */
+	QString trigger_type() const;
+	void set_trigger_type(const QString &type);
+
+	/**
 	 * Returns the current error message text.
 	 */
 	virtual QString get_error_message() const;
@@ -439,6 +456,8 @@ protected:
 	QString internal_name_, name_;
 	QColor color_, bgcolor_;
 	unsigned int index_;
+	unsigned int filter_samples_ = 0;
+	QString trigger_type_;
 
 	QString error_message_;
 

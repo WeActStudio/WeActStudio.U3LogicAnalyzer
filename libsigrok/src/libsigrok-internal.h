@@ -41,6 +41,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* The glitch filter is embedded by value in soft_trigger_logic below, and the
+ * drivers call the same inline code the GUI does. */
+#include <libsigrok/logic_filter.h>
+
 struct zip;
 struct zip_stat;
 
@@ -2028,6 +2032,15 @@ struct soft_trigger_logic {
 	uint64_t samples_until_armed;
 	/* Value to reload samples_until_armed with on reset; 0 = never wait. */
 	uint64_t arm_after_samples;
+	/*
+	 * Glitch filter applied to the sample before it is matched. It is off
+	 * unless a driver hands widths in, which keeps demo and fx2lafw on the
+	 * old path bit for bit.
+	 */
+	struct sr_logic_filter_state filter;
+	uint8_t filter_on;
+	/* Samples the output trails the input by, equal to the widest width. */
+	uint16_t filter_lag;
 };
 
 SR_PRIV int logic_channel_unitsize(GSList *channels);
@@ -2038,6 +2051,12 @@ SR_PRIV void soft_trigger_logic_free(struct soft_trigger_logic *st);
 SR_PRIV void soft_trigger_logic_reset(struct soft_trigger_logic *st);
 SR_PRIV int soft_trigger_logic_check(struct soft_trigger_logic *st, uint8_t *buf,
 		int len, int *pre_trigger_samples);
+/*
+ * Hands per-channel filter widths to the logic. Call it after
+ * soft_trigger_logic_new(); widths may be NULL or all zero to disable.
+ */
+SR_PRIV void soft_trigger_logic_set_filter(struct soft_trigger_logic *st,
+		const uint8_t *widths, unsigned int channels);
 
 /*--- serial.c --------------------------------------------------------------*/
 

@@ -134,6 +134,20 @@ struct dev_context {
 	gboolean sample_wide;
 	struct soft_trigger_logic *stl;
 
+	/*
+	 * Per-channel glitch filter, in samples. It decides how the trigger
+	 * comparison reads the signal; filter_output additionally asks for the
+	 * samples handed to the session to be filtered too, so a capture taken
+	 * from the command line comes out clean instead of raw.
+	 */
+	uint8_t filter_width[SR_LOGIC_FILTER_MAX_CHANNELS];
+	uint16_t filter_active;    /* channels with a width above 0 */
+	uint16_t filter_lag;       /* widest width, 0 when nothing is filtered */
+	gboolean filter_output;
+	struct sr_logic_filter_state filter;
+	uint8_t *filter_buf;
+	size_t filter_buf_size;
+
 	uint64_t num_frames;
 	uint64_t sent_samples;
 	int submitted_transfers;

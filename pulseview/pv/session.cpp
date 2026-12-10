@@ -31,6 +31,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QApplication>
+#include <QCoreApplication>
+#include <QEventLoop>
 
 #include "devicemanager.hpp"
 #include "logging.hpp"
@@ -166,6 +168,12 @@ Session::Session(DeviceManager &device_manager, QString name) :
 	 * where stopping the capture is safe.
 	 */
 	connect(this, SIGNAL(memory_exhausted()), this, SLOT(on_show_Error()));
+
+	refilter_timer_.setSingleShot(true);
+	/* Long enough to step a spin box from 0 to 100 without rebuilding
+	 * between the steps, short enough that the change feels immediate. */
+	refilter_timer_.setInterval(500);
+	connect(&refilter_timer_, SIGNAL(timeout()), this, SLOT(on_refilter_timeout()));
 }
 
 Session::~Session()
@@ -243,6 +251,251 @@ void Session::set_name(QString name)
 	setObjectName(name_);
 
 	name_changed();
+}
+
+void Session::apply_filter_widths(const shared_ptr<data::LogicSegment> &segment)
+{
+	if (!segment || !logic_data_)
+		return;
+
+	const unsigned int channels = min<unsigned int>(logic_data_->num_channels(),
+		SR_LOGIC_FILTER_MAX_CHANNELS);
+	std::array<uint8_t, SR_LOGIC_FILTER_MAX_CHANNELS> widths{};
+
+	for (const shared_ptr<data::SignalBase> &sig : signalbases_) {
+		/*
+		 * Only the channels the device samples have a width to give. A
+		 * decoder or a generated signal answers with index 0 like any
+		 * other, and letting one of them in would clear the width of D0
+		 * as soon as a decoder exists.
+		 */
+		if (!sig || sig->type() != data::SignalBase::LogicChannel ||
+				sig->is_generated() || sig->index() >= channels)
+			continue;
+		widths[sig->index()] = (uint8_t)sig->filter_samples();
+	}
+
+	segment->set_filter_widths(widths.data(), channels);
+}
+
+void Session::apply_channel_filters()
+{
+	if (!logic_data_)
+		return;
+
+	const unsigned int channels = min<unsigned int>(logic_data_->num_channels(),
+		SR_LOGIC_FILTER_MAX_CHANNELS);
+	std::array<uint8_t, SR_LOGIC_FILTER_MAX_CHANNELS> widths{};
+
+	for (const shared_ptr<data::SignalBase> &sig : signalbases_) {
+		/* Only the sampled channels carry a width; see apply_filter_widths(). */
+		if (!sig || sig->type() != data::SignalBase::LogicChannel ||
+				sig->is_generated() || sig->index() >= channels)
+			continue;
+		widths[sig->index()] = (uint8_t)sig->filter_samples();
+	}
+
+	/*
+	 * A rebuild reports once per slice of the capture, which is far more often
+	 * than a number on screen can change usefully: each report re-lays out the
+	 * cover text and repaints the whole cover, and that cost was what made the
+	 * rebuild slower than it was before there was any cover at all. Reports
+	 * inside this window are dropped; the bar still arrives at 100.
+	 */
+	auto last_report = std::make_shared<QElapsedTimer>();
+	last_report->start();
+
+	{
+		lock_guard<recursive_mutex> lock(data_mutex_);
+
+		const auto segments = logic_data_->logic_segments();
+		const int total = segments.empty() ? 1 : (int)segments.size();
+		int index = 0;
+
+		for (const shared_ptr<data::LogicSegment> &segment : segments) {
+			/*
+			 * Every segment counts for an equal share: a width change
+			 * rebuilds all of them, and reporting each one 0..100 would
+			 * make the bar run backwards at every segment boundary.
+			 */
+			const int slot = index++;
+			segment->set_progress_callback([this, slot, total, last_report](int percent) {
+				const int overall = (slot * 100 + percent) / total;
+
+				if (overall < 100 && last_report->elapsed() < 80)
+					return;
+				last_report->restart();
+
+				Q_EMIT filter_rebuild_progress(overall);
+
+				/*
+				 * The rebuild holds the segment lock, and only this thread
+				 * can let the cover repaint itself. Input is excluded so a
+				 * click cannot start something that would take the same
+				 * lock from underneath the rebuild.
+				 */
+				QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+			});
+
+			segment->set_filter_widths(widths.data(), channels);
+		}
+	}
+
+	/*
+	 * The trigger is judged inside libsigrok, before any sample reaches this
+	 * layer, so the widths have to go down as well. A device that does not
+	 * offer the option keeps judging the raw signal; that is a difference in
+	 * the trigger only, so it is a debug note rather than an error.
+	 */
+	const shared_ptr<devices::Device> dev = device();
+
+	if (!dev || !dev->device() || using_file_device())
+		return;
+
+	try {
+		if (!dev->device()->config_check(sigrok::ConfigKey::LOGIC_FILTER,
+				sigrok::Capability::SET))
+			return;
+
+		QStringList fields;
+
+		/*
+		 * The board may be in a narrower mode than the data was captured
+		 * in, and it rejects more widths than it has channels. Send only as
+		 * many as it knows about.
+		 */
+		unsigned int send = channels;
+		const size_t present = dev->device()->channels().size();
+
+		if (present && present < send)
+			send = (unsigned int)present;
+
+		for (unsigned int i = 0; i < send; i++)
+			fields << QString::number(widths[i]);
+
+		dev->device()->config_set(sigrok::ConfigKey::LOGIC_FILTER,
+			Glib::Variant<Glib::ustring>::create(
+				fields.join(',').toStdString()));
+	} catch (const std::exception &error) {
+		/*
+		 * Wide on purpose: a device that is not open yet answers some of
+		 * these calls by throwing, and none of them is worth taking the
+		 * page down for. The trigger falls back to the raw signal.
+		 */
+		qDebug() << "Could not hand the filter widths to the device:"
+				 << error.what();
+	}
+}
+
+void Session::schedule_refilter()
+{
+	/*
+	 * Restart, not start: a change that arrives while the wait is running
+	 * has to push the rebuild out again, or a panel still being edited
+	 * would get rebuilt underneath the values it is about to apply.
+	 */
+	refilter_timer_.stop();
+	refilter_timer_.start();
+}
+
+void Session::on_refilter_timeout()
+{
+	/*
+	 * The panel stays open while a capture runs, so the value can change with
+	 * the data thread appending to the very segments this would rebuild. The
+	 * rebuild takes the segment lock, which stops the reader - and on this
+	 * hardware a reader that stops loses samples. Wait for the capture to end
+	 * instead of taking the samples down with it.
+	 */
+	if (get_capture_state() != Stopped) {
+		refilter_timer_.start();
+		return;
+	}
+
+	refilter();
+}
+
+void Session::refilter()
+{
+	const vector< shared_ptr<data::SignalBase> > signals = signalbases_;
+	vector< shared_ptr<data::DecodeSignal> > decoders;
+
+	/*
+	 * Down first: a decoder thread reads the segment, and the segments are
+	 * about to be rewritten underneath it.
+	 */
+	for (const shared_ptr<data::SignalBase> &sig : signals) {
+		if (!sig || !sig->is_decode_signal())
+			continue;
+
+		shared_ptr<data::DecodeSignal> decode_signal =
+			dynamic_pointer_cast<data::DecodeSignal>(sig);
+
+		if (decode_signal) {
+			decode_signal->reset_decode();
+			decoders.push_back(decode_signal);
+		}
+	}
+
+	/*
+	 * The views are frozen while the cover is up: they are hidden by it, and
+	 * letting a full repaint run per report is what turned a two second
+	 * rebuild into half a minute on its own.
+	 */
+	for (const shared_ptr<views::ViewBase> &view : views_) {
+		if (view)
+			view->setUpdatesEnabled(false);
+	}
+
+	Q_EMIT filter_rebuild_started();
+
+	apply_channel_filters();
+
+	Q_EMIT filter_rebuild_finished();
+
+	/*
+	 * Redrawn rather than updated: the channel panel is a Qt::Popup window,
+	 * and the main window does not repaint while one is up, so an update()
+	 * alone would sit in the queue until the panel was closed.
+	 */
+	for (const shared_ptr<views::ViewBase> &view : views_) {
+		if (!view)
+			continue;
+
+		view->setUpdatesEnabled(true);
+		view->repaint();
+		view->update();
+	}
+
+	for (const shared_ptr<data::DecodeSignal> &decode_signal : decoders)
+		decode_signal->restart_from_scratch();
+}
+void Session::restart_decoding()
+{
+	/*
+	 * No lock held across this: reset_decode() joins the decoder thread, and
+	 * holding the data lock while waiting for a thread that reads the data
+	 * would be waiting on ourselves. The list is copied so a signal added
+	 * meanwhile does not invalidate the walk.
+	 */
+	const vector< shared_ptr<data::SignalBase> > signals = signalbases_;
+
+	for (const shared_ptr<data::SignalBase> &sig : signals) {
+		if (!sig || !sig->is_decode_signal())
+			continue;
+
+		const shared_ptr<data::DecodeSignal> decode_signal =
+			dynamic_pointer_cast<data::DecodeSignal>(sig);
+
+		if (decode_signal) {
+			/*
+			 * The decoder thread reads the input segment, so it has to be
+			 * gone before the segments change under it. Same order the
+			 * capture restart path uses.
+			 */
+			decode_signal->restart_from_scratch();
+		}
+	}
 }
 
 QString Session::save_path() const
@@ -617,6 +870,13 @@ void Session::restore_setup(QSettings &settings)
 		settings.endGroup();
 	}
 #endif
+
+	/*
+	 * The widths came back with the channels, but the segments and the
+	 * device only learn about them here: by now the segments exist and the
+	 * board may just have been bound.
+	 */
+	apply_channel_filters();
 }
 
 void Session::restore_settings(QSettings &settings)
@@ -1335,6 +1595,14 @@ void Session::start_capture(function<void (const QString)> error_handler)
 
 	get_repeat_acquisition(is_repeat_acquisition_);
 
+	/*
+	 * The widths go down once more here, right before the acquisition
+	 * starts: a board that was rebound since they were last set would
+	 * otherwise judge the trigger on the raw signal while the screen shows
+	 * the filtered one.
+	 */
+	apply_channel_filters();
+
 	// if (is_repeat_acquisition_){
 	// 	if (main_bar_->get_sample_count_index() < 3)
 	// 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -1443,6 +1711,29 @@ double Session::get_samplerate() const
 		samplerate = 1.0;
 
 	return samplerate;
+}
+
+double Session::device_samplerate() const
+{
+	if (cur_samplerate_)
+		return (double)cur_samplerate_;
+
+	/*
+	 * Nothing captured yet: ask the device, which has been configured with a
+	 * rate as soon as it is bound. A board that cannot answer leaves it
+	 * unknown rather than pretending to run at some rate.
+	 */
+	if (!device_ || using_file_device())
+		return 0.0;
+
+	try {
+		const uint64_t rate =
+			device_->read_config<uint64_t>(ConfigKey::SAMPLERATE);
+
+		return rate ? (double)rate : 0.0;
+	} catch (const Error &) {
+		return 0.0;
+	}
 }
 
 uint32_t Session::get_highest_segment_id() const
@@ -2411,6 +2702,7 @@ void Session::feed_in_logic(shared_ptr<sigrok::Logic> logic)
 			logic_channel_count_ = main_bar_->get_channel_number();
 		}
 		cur_logic_segment_->set_channel_numner(logic_channel_count_);
+		apply_filter_widths(cur_logic_segment_);
 		signal_new_segment();
 		connect(cur_logic_segment_.get(), SIGNAL(memoryError()), this, SLOT(on_show_Error()));
 	}

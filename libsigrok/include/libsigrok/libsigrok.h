@@ -1302,6 +1302,19 @@ enum sr_configkey {
 	SR_CONF_KEY_PRESSED,
 	/** Indicator brightness, percent of full scale (0-100). */
 	SR_CONF_LED_BRIGHTNESS,
+	/* Per-channel glitch filter width in samples, comma separated, one
+	 * value per channel; 0 disables a channel. It decides how the trigger
+	 * comparison reads the signal, and - when SR_CONF_FILTER_OUTPUT is
+	 * set - what the driver sends to the session. */
+	SR_CONF_LOGIC_FILTER,
+	/* Whether the driver hands filtered samples to the session instead of
+	 * raw ones. Off by default: the GUI keeps the raw data and filters
+	 * when it reads, so a width can be changed after the fact. */
+	SR_CONF_FILTER_OUTPUT,
+	/* Threshold in Buffer Board volts. Only boards that feed the DAC in
+	 * its direct mode have it; the pin voltage SR_CONF_VOLTAGE_THRESHOLD
+	 * and this are two units of the same setting. */
+	SR_CONF_BUFFER_THRESHOLD,
 };
 
 /**

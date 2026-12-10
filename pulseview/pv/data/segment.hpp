@@ -93,7 +93,7 @@ public:
 
 	uint32_t segment_id() const;
 
-	void set_complete();
+	virtual void set_complete();
 	bool is_complete() const;
 	uint64_t get_chunk_size() const;
 

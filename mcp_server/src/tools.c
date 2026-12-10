@@ -18,7 +18,6 @@
  */
 
 #include "tools.h"
-
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +36,20 @@
 
 #define DEFAULT_TIMEOUT_SECONDS 30
 #define MAX_TEXT_OUTPUT (1024 * 1024)
+
+/*
+ * The object form of the device options, used by every tool that hands
+ * settings to a driver. A map rather than one property per option: the set of
+ * options is whatever the driver reports, which this server cannot know in
+ * advance, and a hard-coded list would drift from it.
+ */
+#define DEVICE_OPTIONS_SCHEMA \
+	"\"device_options\":{\"type\":\"object\"," \
+	"\"description\":\"Device options keyed by the names show_device_options " \
+	"reports. Values may be strings, numbers or booleans; a range option such " \
+	"as voltage_threshold takes low-high. Preferred over config, which is kept " \
+	"for compatibility.\"," \
+	"\"additionalProperties\":{\"type\":[\"string\",\"number\",\"boolean\"]}}"
 
 static char *dup_range(const char *start, size_t len)
 {
@@ -1037,8 +1050,134 @@ static char *prepare_config(const char *config)
 	return out.data;
 }
 
-/* driver with an optional conn= suffix appended. */
-static char *driver_spec(const char *driver, const char *conn)
+static void format_option_number(const json_value *value, char *out, size_t outlen)
+{
+	const double n = value->u.number;
+
+	if (n == (double)(long long)n)
+		snprintf(out, outlen, "%lld", (long long)n);
+	else
+		snprintf(out, outlen, "%.17g", n);
+}
+
+/*
+ * The object form of the device options. Each value arrives as its own JSON
+ * value, so a comma or a colon inside one is data rather than a separator;
+ * that is the reason this exists beside the string form, whose splitting has
+ * to guess where a value ends.
+ */
+static char *build_device_options(const json_value *options, char *err,
+				  size_t errlen)
+{
+	strbuf out;
+	size_t i;
+
+	if (!options || options->type != JSON_OBJECT) {
+		snprintf(err, errlen,
+			 "device_options must be an object from option name to value");
+		return NULL;
+	}
+
+	sb_init(&out);
+	for (i = 0; i < options->u.object.count; i++) {
+		const char *key = options->u.object.keys[i];
+		const json_value *value = options->u.object.values[i];
+		char number[64];
+		const char *text = NULL;
+		size_t key_len;
+
+		if (!key || !*key) {
+			snprintf(err, errlen, "device_options has a member with no name");
+			goto fail;
+		}
+		key_len = strlen(key);
+		if (strchr(key, '=') || strchr(key, ':')) {
+			snprintf(err, errlen,
+				 "device_options.%s: an option name cannot contain '=' or ':'",
+				 key);
+			goto fail;
+		}
+
+		if (!value) {
+			snprintf(err, errlen, "device_options.%s has no value", key);
+			goto fail;
+		}
+
+		switch (value->type) {
+		case JSON_BOOL:
+			text = value->u.boolean ? "1" : "0";
+			break;
+		case JSON_NUMBER:
+			format_option_number(value, number, sizeof(number));
+			text = number;
+			break;
+		case JSON_STRING:
+			text = value->u.string;
+			break;
+		default:
+			snprintf(err, errlen,
+				 "device_options.%s must be a string, a number or a boolean",
+				 key);
+			goto fail;
+		}
+
+		if (strchr(text, ':')) {
+			snprintf(err, errlen,
+				 "device_options.%s must not contain ':': %s", key, text);
+			goto fail;
+		}
+
+		if (is_range_key(key, key_len)) {
+			char range[160];
+
+			if (value->type == JSON_NUMBER) {
+				/* A bare number means the same at both ends. */
+				snprintf(range, sizeof(range), "%s-%s", text, text);
+			} else if (value->type == JSON_STRING) {
+				const char *dash = strchr(text, '-');
+				char *end_lo = NULL, *end_hi = NULL;
+				double lo, hi;
+
+				if (!dash) {
+					snprintf(err, errlen,
+						 "device_options.%s must be \"low-high\", got \"%s\"",
+						 key, text);
+					goto fail;
+				}
+				lo = strtod(text, &end_lo);
+				hi = strtod(dash + 1, &end_hi);
+				if (end_lo != dash || !end_hi || *end_hi || !(lo <= hi)) {
+					snprintf(err, errlen,
+						 "device_options.%s must be \"low-high\" with "
+						 "low not above high, got \"%s\"", key, text);
+					goto fail;
+				}
+				snprintf(range, sizeof(range), "%s", text);
+			} else {
+				snprintf(err, errlen,
+					 "device_options.%s must be \"low-high\"", key);
+				goto fail;
+			}
+
+			if (out.len)
+				sb_putc(&out, ':');
+			sb_printf(&out, "%s=%s", key, range);
+			continue;
+		}
+
+		if (out.len)
+			sb_putc(&out, ':');
+		sb_printf(&out, "%s=%s", key, text);
+	}
+
+	return out.data;
+
+fail:
+	sb_free(&out);
+	return NULL;
+}
+
+/* driver with an optional conn= suffix appended. */static char *driver_spec(const char *driver, const char *conn)
 {
 	size_t need;
 	char *spec;
@@ -1092,7 +1231,26 @@ static int do_capture(const json_value *args, char **output_file, strbuf *captur
 	}
 
 	spec = driver_spec(driver, conn);
-	config_expanded = (config && *config) ? prepare_config(config) : NULL;
+	config_expanded = NULL;
+	{
+		const json_value *devopts = json_member(args, "device_options");
+
+		if (devopts && config && *config) {
+			snprintf(err, errlen,
+				 "give either config or device_options, not both");
+			free(spec);
+			return -1;
+		}
+		if (devopts) {
+			config_expanded = build_device_options(devopts, err, errlen);
+			if (!config_expanded) {
+				free(spec);
+				return -1;
+			}
+		} else if (config && *config) {
+			config_expanded = prepare_config(config);
+		}
+	}
 	argv[argc++] = "-d";
 	argv[argc++] = spec;
 	if (config_expanded) {
@@ -1315,6 +1473,7 @@ static int tool_set_device_options(const json_value *args, strbuf *result, char 
 	const char *driver = json_get_string(args, "driver", NULL);
 	const char *conn = json_get_string(args, "conn", NULL);
 	const char *config = json_get_string(args, "config", NULL);
+	const json_value *devopts = json_member(args, "device_options");
 	const char *argv[8];
 	char *spec;
 	char *config_expanded;
@@ -1324,13 +1483,23 @@ static int tool_set_device_options(const json_value *args, strbuf *result, char 
 		snprintf(err, errlen, "driver is required");
 		return -1;
 	}
-	if (!config || !*config) {
-		snprintf(err, errlen, "config is required, e.g. 'logic_channels=8'");
+	if (devopts && config && *config) {
+		snprintf(err, errlen, "give either config or device_options, not both");
+		return -1;
+	}
+	if ((!config || !*config) && !devopts) {
+		snprintf(err, errlen,
+			 "config or device_options is required, e.g. 'logic_channels=8'");
 		return -1;
 	}
 
 	spec = driver_spec(driver, conn);
-	config_expanded = prepare_config(config);
+	config_expanded = devopts ? build_device_options(devopts, err, errlen)
+				  : prepare_config(config);
+	if (!config_expanded) {
+		free(spec);
+		return -1;
+	}
 	argv[0] = "-d";
 	argv[1] = spec;
 	argv[2] = "--config";
@@ -1568,7 +1737,9 @@ static const mcp_tool tool_table[] = {
 		"\"output_file\":{\"type\":\"string\",\"description\":\"Target file, "
 		"auto-generated when omitted\"},"
 		"\"triggers\":{\"type\":\"string\",\"description\":\"Trigger, e.g. D0=r\"},"
-		"\"wait_trigger\":{\"type\":\"boolean\"}},\"additionalProperties\":false}",
+		"\"wait_trigger\":{\"type\":\"boolean\"},"
+		DEVICE_OPTIONS_SCHEMA "},"
+		"\"additionalProperties\":false}",
 		tool_capture_data
 	},
 	{
@@ -1609,6 +1780,7 @@ static const mcp_tool tool_table[] = {
 		"\"output_file\":{\"type\":\"string\"},"
 		"\"triggers\":{\"type\":\"string\"},"
 		"\"wait_trigger\":{\"type\":\"boolean\"},"
+		DEVICE_OPTIONS_SCHEMA ","
 		"\"protocol_decoders\":{\"type\":\"string\",\"description\":\"e.g. "
 		"uart:rx=D0:baudrate=115200\"},"
 		"\"annotations\":{\"type\":\"string\"},"
@@ -1622,10 +1794,11 @@ static const mcp_tool tool_table[] = {
 		"set_device_options",
 		"Apply device options without acquiring anything, to verify them or to "
 		"leave the board in a known state.",
-		"{\"type\":\"object\",\"required\":[\"driver\",\"config\"],\"properties\":{"
+		"{\"type\":\"object\",\"required\":[\"driver\"],\"properties\":{"
 		"\"driver\":{\"type\":\"string\"},\"conn\":{\"type\":\"string\"},"
 		"\"config\":{\"type\":\"string\",\"description\":\"Device options joined "
-		"with ':', e.g. voltage_threshold=1.2\"}},"
+		"with ':', e.g. voltage_threshold=1.2. Kept for compatibility.\"},"
+		DEVICE_OPTIONS_SCHEMA "},"
 		"\"additionalProperties\":false}",
 		tool_set_device_options
 	},

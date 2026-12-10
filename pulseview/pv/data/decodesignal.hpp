@@ -132,6 +132,14 @@ public:
 
 	void reset_decode(bool shutting_down = false);
 	void begin_decode();
+
+	/**
+	 * Throw away what the decoder produced and run it again over the data as
+	 * it is now. A filter width change alters what the decoder reads without
+	 * a single sample having arrived, so the old output no longer describes
+	 * the input.
+	 */
+	void restart_from_scratch();
 	void pause_decode();
 	void resume_decode();
 	bool is_paused() const;

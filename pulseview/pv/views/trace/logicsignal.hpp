@@ -124,6 +124,8 @@ protected:
 	QAction* action_from_trigger_type(const sigrok::TriggerMatchType *type);
 	const sigrok::TriggerMatchType* trigger_type_from_action(
 		QAction *action);
+	/* Keyword the settings file uses for this action, empty for "none". */
+	QString trigger_keyword(QAction *action) const;
 	void populate_popup_form(QWidget *parent, QFormLayout *form);
 	void modify_trigger();
 
@@ -145,6 +147,7 @@ protected Q_SLOTS:
 
 	void on_signal_height_changed(int height);
 	void on_set_none_trigger();
+	void on_filter_samples_changed(int samples);
 
 protected:
 	QColor high_fill_color_;
@@ -152,6 +155,11 @@ protected:
 	float high_level_offset_, low_level_offset_;  // y offsets relative to trace
 
 	QSpinBox *signal_height_sb_;
+	QSpinBox *filter_samples_sb_ = nullptr;
+	QLabel *filter_time_label_ = nullptr;
+
+	/* "50 ns", "1.2 µs", "3 ms" or an em dash when there is nothing to say. */
+	QString filter_time_text(int samples) const;
 
 	const sigrok::TriggerMatchType *trigger_match_;
 	const vector<int32_t> trigger_types_;

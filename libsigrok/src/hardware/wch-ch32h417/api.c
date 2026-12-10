@@ -33,6 +33,40 @@ static const struct ch32h417_profile supported_devices[] = {
 	 DEV_CAPS_16BIT_LOGIC},
 	ALL_ZERO};
 
+/*
+ * The buffer board divides its input before the comparator sees it, so a
+ * reading on the board is the level the DAC was given, halved and scaled by
+ * the divider: measured, 1.394 V at the board is 2.0 V at the input. The DAC
+ * takes that input level in 0.1 V, so one code step is 0.0697 V at the board.
+ */
+#define BUF_CODE_MIN 10
+#define BUF_CODE_MAX 33
+#define BUF_CODE_TO_VOLT(c) ((c) * (1.394 / 2.0) / 10.0)
+#define BUF_VOLT_TO_CODE(v) ((int)lround((v) * 2.0 / 1.394 * 10.0))
+
+/* Options that only the b5 board has. Everything else mirrors devopts[]. */
+static const uint32_t devopts_b5[] = {
+	SR_CONF_CONTINUOUS,
+	SR_CONF_LIMIT_FRAMES | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_LIMIT_SAMPLES | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_CONN | SR_CONF_GET,
+	SR_CONF_SAMPLERATE | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+	SR_CONF_TRIGGER_MATCH | SR_CONF_LIST,
+	SR_CONF_CAPTURE_RATIO | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_NUM_LOGIC_CHANNELS | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_PATTERN_MODE | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+	SR_CONF_VOLTAGE_THRESHOLD | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+	SR_CONF_HARDWARE_VERSION | SR_CONF_GET,
+	SR_CONF_USB_VERSION | SR_CONF_GET | SR_CONF_LIST,
+	SR_CONF_LINK_STOP_REASON | SR_CONF_GET | SR_CONF_LIST,
+	SR_CONF_KEY_START_STOP | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_KEY_PRESSED | SR_CONF_GET,
+	SR_CONF_LED_BRIGHTNESS | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+	SR_CONF_LOGIC_FILTER | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_FILTER_OUTPUT | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_BUFFER_THRESHOLD | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+};
+
 /* Scan options */
 static const uint32_t scanopts[] = {
 	SR_CONF_CONN,
@@ -61,6 +95,8 @@ static const uint32_t devopts[] = {
 	SR_CONF_KEY_START_STOP | SR_CONF_GET | SR_CONF_SET,
 	SR_CONF_KEY_PRESSED | SR_CONF_GET,
 	SR_CONF_LED_BRIGHTNESS | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
+	SR_CONF_LOGIC_FILTER | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_FILTER_OUTPUT | SR_CONF_GET | SR_CONF_SET,
 };
 
 /* ADC channel group device options */
@@ -247,6 +283,76 @@ static int str_startswith(const char *str, const char *prefix)
     if (str_len < pre_len)
         return 0;
     return (memcmp(str, prefix, pre_len) == 0);
+}
+
+static gboolean is_b5(const struct dev_context *devc)
+{
+	return devc && devc->profile &&
+		str_startswith(devc->profile->SN_start, "b5");
+}
+
+/*
+ * The b5 board is given the level at its input in 0.1 V and flags the value as
+ * direct with the top bit. The pins do not follow that level by a fixed ratio:
+ * measured, 1.0 V at the input is 0.6 V on the pins and 3.3 V is 1.5 V. The
+ * line between those two points is what the pin level is read back along.
+ */
+static double b5_code_to_pin(unsigned int code)
+{
+	const double input = code / 10.0;
+
+	return 0.6 + (input - 1.0) * 0.9 / 2.3;
+}
+
+/*
+ * Read what the board was last given and cache it in the unit both threshold
+ * keys understand. The firmware keeps the sixteen bit value it was handed and
+ * returns it unchanged; on the b5 board the top bit marks the direct encoding
+ * and the low byte is the DAC code. On the other boards the value is an entry
+ * of the calibration table and there is no top bit.
+ *
+ * A board that has not been given a level since it was powered answers with
+ * zero, which is not a level: the DAC itself starts at 2.3 V but the stored
+ * value does not follow until the first set. That case is left as unknown
+ * rather than decoded into a plausible looking wrong answer.
+ */
+static int threshold_read_back(const struct sr_dev_inst *sdi)
+{
+	struct dev_context *devc = sdi->priv;
+	uint16_t raw = 0;
+	int ret;
+
+	if (devc->threshold_read_state)
+		return devc->threshold_read_state > 0 ? SR_OK : SR_ERR_NA;
+
+	ret = ch32h417_get_logic_level(sdi, &raw);
+	if (ret == SR_OK) {
+		if (is_b5(devc)) {
+			unsigned int code = raw & 0xff;
+
+			if ((raw & 0x8000) && code >= BUF_CODE_MIN && code <= BUF_CODE_MAX) {
+				devc->threshold_read_code = (uint16_t)code;
+				devc->threshold_read_state = 1;
+			} else {
+				devc->threshold_read_state = -1;
+			}
+		} else if (raw >= 33 && raw <= 1024) {
+			devc->threshold_read_code = raw;
+			devc->threshold_read_state = 1;
+		} else {
+			devc->threshold_read_state = -1;
+		}
+	} else {
+		devc->threshold_read_state = -1;
+	}
+
+	return devc->threshold_read_state > 0 ? SR_OK : SR_ERR_NA;
+}
+
+static void threshold_forget_read_back(struct dev_context *devc)
+{
+	devc->threshold_read_state = 0;
+	devc->threshold_read_code = 0;
 }
 
 
@@ -610,6 +716,14 @@ static int dev_open(struct sr_dev_inst *sdi)
 		ch375_init_comm_params(devc);
 	}
 
+	/*
+	 * A device that was closed and opened again may have been given a level
+	 * by something else in between, and the two threshold keys only clash
+	 * within one configuration run.
+	 */
+	devc->threshold_set_by = 0;
+	threshold_forget_read_back(devc);
+
 	if (devc->mode == MODE_LOGIC_ANALYZER)
 	{
 		devc->is_usb2 = ch32h417_detect_usb_speed(sdi);
@@ -662,6 +776,75 @@ static int dev_close(struct sr_dev_inst *sdi)
 	devc->device_handle = NULL;
 
 	return SR_OK;
+}
+
+/*
+ * The width list is one number per channel, comma separated, 0 meaning "do not
+ * filter this channel". A single number above 0 applies to every channel, which
+ * is what somebody typing the option by hand expects; fewer numbers than
+ * channels leave the rest at 0 rather than failing.
+ */
+static char *filter_widths_to_text(const struct dev_context *devc)
+{
+	GString *text = g_string_new(NULL);
+	int i;
+
+	for (i = 0; i < devc->num_channels; i++) {
+		if (i)
+			g_string_append_c(text, ',');
+		g_string_append_printf(text, "%u", devc->filter_width[i]);
+	}
+
+	return g_string_free(text, FALSE);
+}
+
+static int filter_widths_from_text(const char *text, struct dev_context *devc)
+{
+	char **parts;
+	int count, i, ret = SR_OK;
+	uint16_t active = 0, lag = 0;
+	gboolean broadcast;
+
+	if (!text)
+		return SR_ERR_ARG;
+
+	parts = g_strsplit(text, ",", -1);
+	count = (int)g_strv_length(parts);
+	broadcast = count == 1;
+	if (count > devc->num_channels) {
+		ret = SR_ERR_ARG;
+		goto out;
+	}
+
+	for (i = 0; i < devc->num_channels; i++) {
+		const char *field = broadcast ? parts[0]
+			: (i < count ? parts[i] : NULL);
+		unsigned long value = 0;
+
+		if (field && *field) {
+			char *end = NULL;
+
+			value = strtoul(field, &end, 10);
+			if ((end && *end) || value > SR_LOGIC_FILTER_MAX_WIDTH) {
+				ret = SR_ERR_ARG;
+				goto out;
+			}
+		}
+
+		devc->filter_width[i] = (uint8_t)value;
+		if (value) {
+			active |= (uint16_t)(1u << i);
+			if (value > lag)
+				lag = (uint16_t)value;
+		}
+	}
+
+	devc->filter_active = active;
+	devc->filter_lag = lag;
+
+out:
+	g_strfreev(parts);
+	return ret;
 }
 
 /* Get configuration */
@@ -752,7 +935,56 @@ static int config_get(uint32_t key, GVariant **data,
 		*data = g_variant_new_uint64((devc->adc_channel == ADC_CHANNEL_1) ? 0 : 1);
 		break;
 	case SR_CONF_VOLTAGE_THRESHOLD:
+	{
+		/*
+		 * Nothing set a level in this session yet. Rather than report
+		 * 0 V, which is not a level the board can compare against, ask
+		 * what it was last given.
+		 */
+		if (devc && devc->cur_threshold == 0.0 &&
+				threshold_read_back(sdi) == SR_OK) {
+			if (is_b5(devc)) {
+				devc->cur_threshold = b5_code_to_pin(devc->threshold_read_code);
+			} else {
+				size_t i;
+
+				for (i = 0; i < ARRAY_SIZE(voltage_to_raw); i++) {
+					if (voltage_to_raw[i][1] == devc->threshold_read_code) {
+						devc->cur_threshold = voltage_to_raw[i][0] / 10.0;
+						break;
+					}
+				}
+			}
+		}
 		*data = std_gvar_tuple_double(devc->cur_threshold, devc->cur_threshold);
+		break;
+	}
+	case SR_CONF_BUFFER_THRESHOLD:
+	{
+		if (!is_b5(devc))
+			return SR_ERR_NA;
+
+		/*
+		 * Reporting 0 V while the board has not been given a level yet
+		 * would hand back a number that is not even in the range this
+		 * option accepts. Saying so is more use than a placeholder.
+		 */
+		if (threshold_read_back(sdi) != SR_OK)
+			return SR_ERR_NA;
+
+		*data = g_variant_new_double(
+			BUF_CODE_TO_VOLT(devc->threshold_read_code));
+		break;
+	}
+	case SR_CONF_LOGIC_FILTER:
+	{
+		char *text = filter_widths_to_text(devc);
+		*data = g_variant_new_string(text);
+		g_free(text);
+		break;
+	}
+	case SR_CONF_FILTER_OUTPUT:
+		*data = g_variant_new_boolean(devc->filter_output);
 		break;
 	default:
 		return SR_ERR_NA;
@@ -936,6 +1168,17 @@ static int config_set(uint32_t key, GVariant *data,
 		g_variant_get(data, "(dd)", &low, &high);
 		threshold = (low + high) / 2.0;
 		uint16_t set = 0;
+		/*
+		 * Both keys end up as one DAC code. Two of them in one run would
+		 * leave whichever was applied last, and the order they are
+		 * applied in is not the order they were written, so the clash is
+		 * reported instead of picked.
+		 */
+		if (devc->threshold_set_by == 2) {
+			sr_err("voltage_threshold and buffer_threshold describe the same "
+			       "setting; give only one of them");
+			return SR_ERR_ARG;
+		}
 		if (str_startswith(devc->profile->SN_start, "b5"))
 		{
 			/*
@@ -980,10 +1223,53 @@ static int config_set(uint32_t key, GVariant *data,
 			}
 		}
 		devc->cur_threshold = threshold;
+		devc->threshold_set_by = 1;
+		threshold_forget_read_back(devc);
 		sr_info("Setting cur_threshold to %f, %" PRIu16 "", devc->cur_threshold, set);
 		return ch32h417_set_threshold_value(sdi, set);
 	}
-	break;
+	case SR_CONF_BUFFER_THRESHOLD:
+	{
+		double volts;
+		double input;
+		int code;
+
+		if (!is_b5(devc)) {
+			sr_err("buffer_threshold needs the buffer board input, which "
+			       "this device does not have");
+			return SR_ERR_NA;
+		}
+		if (devc->threshold_set_by == 1) {
+			sr_err("voltage_threshold and buffer_threshold describe the same "
+			       "setting; give only one of them");
+			return SR_ERR_ARG;
+		}
+
+		volts = g_variant_get_double(data);
+		code = BUF_VOLT_TO_CODE(volts);
+		if (code < BUF_CODE_MIN || code > BUF_CODE_MAX) {
+			sr_err("buffer_threshold %.3f V is out of range: this board takes "
+			       "%.3f V to %.3f V at the buffer board input",
+			       volts, BUF_CODE_TO_VOLT(BUF_CODE_MIN),
+			       BUF_CODE_TO_VOLT(BUF_CODE_MAX));
+			return SR_ERR_ARG;
+		}
+
+		input = code / 10.0;
+		devc->cur_threshold = b5_code_to_pin((unsigned int)code);
+		devc->threshold_set_by = 2;
+		threshold_forget_read_back(devc);
+		sr_info("Setting buffer threshold to %.3f V, DAC code %d "
+		        "(input %.1f V, pins %.2f V)",
+		        BUF_CODE_TO_VOLT(code), code, input, devc->cur_threshold);
+
+		return ch32h417_set_threshold_value(sdi, (uint16_t)(0x8000 | code));
+	}
+	case SR_CONF_LOGIC_FILTER:
+		return filter_widths_from_text(g_variant_get_string(data, NULL), devc);
+	case SR_CONF_FILTER_OUTPUT:
+		devc->filter_output = g_variant_get_boolean(data);
+		break;
 	default:
 		return SR_ERR_NA;
 	}
@@ -1009,6 +1295,14 @@ static int config_list(uint32_t key, GVariant **data,
 			return STD_CONFIG_LIST(key, data, sdi, cg,
 								   scanopts, drvopts, devopts_adc);
 		}
+		/*
+		 * The buffer board taps a different point on the divider, so its
+		 * key only exists on the board that has the divider. Two arrays
+		 * because the list is returned as a pointer, not rebuilt.
+		 */
+		if (is_b5(devc))
+			return STD_CONFIG_LIST(key, data, sdi, cg,
+								   scanopts, drvopts, devopts_b5);
 		return STD_CONFIG_LIST(key, data, sdi, cg, scanopts, drvopts, devopts);
 	case SR_CONF_SAMPLERATE:
 		if (!devc)
@@ -1078,6 +1372,25 @@ static int config_list(uint32_t key, GVariant **data,
 	case SR_CONF_LED_BRIGHTNESS:
 		*data = std_gvar_array_u64(ARRAY_AND_SIZE(led_brightness_levels));
 		break;
+	case SR_CONF_BUFFER_THRESHOLD:
+	{
+		/*
+		 * One entry per DAC code, not per round voltage: a step of
+		 * 0.10 V would skip codes 12, 15, 18, 21, 25, 28 and 31.
+		 */
+		double values[BUF_CODE_MAX - BUF_CODE_MIN + 1];
+		int i, n = 0;
+
+		if (!is_b5(devc))
+			return SR_ERR_NA;
+
+		for (i = BUF_CODE_MIN; i <= BUF_CODE_MAX; i++)
+			values[n++] = BUF_CODE_TO_VOLT(i);
+
+		*data = g_variant_new_fixed_array(G_VARIANT_TYPE_DOUBLE,
+			values, (gsize)n, sizeof(double));
+		break;
+	}
 	default:
 		return SR_ERR_NA;
 	}

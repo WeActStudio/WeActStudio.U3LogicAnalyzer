@@ -346,6 +346,10 @@ static void finish_acquisition(struct sr_dev_inst *sdi)
 		soft_trigger_logic_free(devc->stl);
 		devc->stl = NULL;
 	}
+
+	g_free(devc->filter_buf);
+	devc->filter_buf = NULL;
+	devc->filter_buf_size = 0;
 }
 
 static void free_transfer(struct libusb_transfer *transfer)
@@ -462,6 +466,9 @@ static void LIBUSB_CALL receive_transfer(struct libusb_transfer *transfer)
 	unsigned int num_samples;
 	int trigger_offset, cur_sample_count, unitsize, processed_samples;
 	int pre_trigger_samples;
+	uint8_t *work;
+	uint64_t written;
+	size_t actual_length;
 
 	sdi = transfer->user_data;
 	devc = sdi->priv;
@@ -515,6 +522,37 @@ static void LIBUSB_CALL receive_transfer(struct libusb_transfer *transfer)
 		devc->empty_transfer_count = 0;
 	}
 
+	/*
+	 * When filtered samples are what the session asked for, the whole capture
+	 * runs in the filtered domain: the trigger comparison, the pre-trigger
+	 * window and the samples sent out all see the same stream, so no
+	 * position has to be translated between domains. The filter hands out a
+	 * sample only once the width after it has arrived, so the stream starts
+	 * `lag` samples in and ends `lag` samples short; both ends are a single
+	 * width, not a per-packet loss.
+	 */
+	work = transfer->buffer;
+	actual_length = (size_t)cur_sample_count * (size_t)unitsize;
+	if (devc->filter_active && devc->filter_output) {
+		if (devc->filter_buf_size < (size_t)transfer->actual_length) {
+			g_free(devc->filter_buf);
+			devc->filter_buf = g_try_malloc((size_t)transfer->actual_length);
+			devc->filter_buf_size = devc->filter_buf
+				? (size_t)transfer->actual_length : 0;
+		}
+		if (!devc->filter_buf) {
+			sr_err("Failed to allocate filter buffer");
+			fx2lafw_abort_acquisition(devc);
+			free_transfer(transfer);
+			return;
+		}
+		written = sr_logic_filter_transform(&devc->filter, transfer->buffer,
+			devc->filter_buf, cur_sample_count, (unsigned int)unitsize);
+		work = devc->filter_buf;
+		cur_sample_count = (int)written;
+		actual_length = (size_t)(written * unitsize);
+	}
+
 check_trigger:
 	if (devc->trigger_fired) {
 		if (!devc->limit_samples || devc->sent_samples < devc->limit_samples) {
@@ -523,15 +561,15 @@ check_trigger:
 			if (devc->limit_samples && devc->sent_samples + num_samples > devc->limit_samples)
 				num_samples = devc->limit_samples - devc->sent_samples;
 
-			devc->send_data_proc(sdi, (uint8_t *)transfer->buffer + processed_samples * unitsize,
+			devc->send_data_proc(sdi, work + processed_samples * unitsize,
 				num_samples * unitsize, unitsize);
 			devc->sent_samples += num_samples;
 			processed_samples += num_samples;
 		}
 	} else {
 		trigger_offset = soft_trigger_logic_check(devc->stl,
-			transfer->buffer + processed_samples * unitsize,
-			transfer->actual_length - processed_samples * unitsize,
+			work + processed_samples * unitsize,
+			actual_length - processed_samples * unitsize,
 			&pre_trigger_samples);
 		if (trigger_offset > -1) {
 			std_session_send_df_frame_begin(sdi);
@@ -541,7 +579,7 @@ check_trigger:
 					devc->sent_samples + num_samples > devc->limit_samples)
 				num_samples = devc->limit_samples - devc->sent_samples;
 
-			devc->send_data_proc(sdi, (uint8_t *)transfer->buffer
+			devc->send_data_proc(sdi, work
 					+ processed_samples * unitsize
 					+ trigger_offset * unitsize,
 					num_samples * unitsize, unitsize);
@@ -691,6 +729,20 @@ static int start_transfers(const struct sr_dev_inst *sdi)
 	devc->acq_aborted = FALSE;
 	devc->empty_transfer_count = 0;
 
+	/*
+	 * The output filter carries state from one transfer to the next, so a
+	 * new capture has to start from its own first sample instead of
+	 * inheriting the level the previous one ended on.
+	 */
+	if (devc->filter_active && devc->filter_output) {
+		unsigned int channels = g_slist_length(sdi->channels);
+
+		if (channels > SR_LOGIC_FILTER_MAX_CHANNELS)
+			channels = SR_LOGIC_FILTER_MAX_CHANNELS;
+		sr_logic_filter_reset(&devc->filter, devc->filter_width,
+			channels, devc->sample_wide ? 2 : 1);
+	}
+
 	if ((trigger = sr_session_trigger_get(sdi->session))) {
 		int pre_trigger_samples = 0;
 		if (devc->limit_samples > 0)
@@ -699,6 +751,15 @@ static int start_transfers(const struct sr_dev_inst *sdi)
 			0, FALSE);
 		if (!devc->stl)
 			return SR_ERR_MALLOC;
+		/*
+		 * The trigger has to judge the filtered signal, but the samples
+		 * it hands to the session stay raw: when filter_output asks for
+		 * filtered data the transfer is rewritten below, and letting the
+		 * trigger filter an already filtered stream would only cost time.
+		 */
+		if (devc->filter_active && !devc->filter_output)
+			soft_trigger_logic_set_filter(devc->stl, devc->filter_width,
+				g_slist_length(sdi->channels));
 		devc->trigger_fired = FALSE;
 	} else {
 		std_session_send_df_frame_begin(sdi);

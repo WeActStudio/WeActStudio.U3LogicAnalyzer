@@ -1324,7 +1324,7 @@ void DecodeSignal::mux_logic_samples(uint32_t segment_id, const int64_t start, c
 			if (data == NULL) {
 				return;
 			}
-			segment->get_samples(start, end, data);
+			segment->get_samples_filtered(start, end - start, data);
 			signal_data.push_back(data);
 
 			const int bitpos = ch.assigned_signal->logic_bit_index();
@@ -1629,7 +1629,7 @@ void DecodeSignal::decode_data(
 
 				if (range_constant) {
 					uint8_t first_sample_buf[8];
-					input_segment->get_samples(i, i + 1, first_sample_buf);
+					input_segment->get_samples_filtered(i, 1, first_sample_buf);
 
 					bool values_match = true;
 					for (size_t ci = 0; ci < ch_map.size(); ci++) {
@@ -1677,7 +1677,7 @@ void DecodeSignal::decode_data(
 			}
 
 			auto t_get0 = chrono::steady_clock::now();
-			input_segment->get_samples(i, chunk_end, src_buffer_);
+			input_segment->get_samples_filtered(i, chunk_end - i, src_buffer_);
 			auto t_get1 = chrono::steady_clock::now();
 						stats.time_get_samples += chrono::duration<double, milli>(t_get1 - t_get0).count();
 
@@ -2304,6 +2304,13 @@ void DecodeSignal::logic_output_callback(srd_proto_data *pdata, void *decode_sig
 	} else
 		qWarning() << "Ignoring malformed logic output state change for group" << pdl->logic_group << "from decoder" \
 			<< QString::fromUtf8(decc->name) << "from" << pdata->start_sample << "to" << pdata->end_sample;
+}
+
+void DecodeSignal::restart_from_scratch()
+{
+	reset_decode();
+	logic_mux_data_invalid_ = true;
+	begin_decode();
 }
 
 void DecodeSignal::on_capture_state_changed(int state)

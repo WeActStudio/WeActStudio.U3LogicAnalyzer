@@ -179,6 +179,8 @@ static const uint32_t devopts[] = {
 	SR_CONF_CAPTURE_RATIO | SR_CONF_GET | SR_CONF_SET,
 	SR_CONF_LINK_STOP_REASON | SR_CONF_GET | SR_CONF_LIST,
 	SR_CONF_USB_VERSION | SR_CONF_GET | SR_CONF_LIST,
+	SR_CONF_LOGIC_FILTER | SR_CONF_GET | SR_CONF_SET,
+	SR_CONF_FILTER_OUTPUT | SR_CONF_GET | SR_CONF_SET,
 };
 
 static const int32_t trigger_matches[] = {
@@ -569,6 +571,87 @@ static int dev_close(struct sr_dev_inst *sdi)
 	return SR_OK;
 }
 
+/*
+ * The width list is one number per channel, comma separated, 0 meaning "do not
+ * filter this channel". A single number above 0 applies to every channel, which
+ * is what somebody typing the option by hand expects; fewer numbers than
+ * channels leave the rest at 0 rather than failing.
+ *
+ * The channel count follows the device, which reports eight or sixteen, so it
+ * is read from the instance instead of being a constant.
+ */
+static unsigned int filter_channel_count(const struct sr_dev_inst *sdi)
+{
+	unsigned int n = sdi ? g_slist_length(sdi->channels) : 0;
+
+	return n > SR_LOGIC_FILTER_MAX_CHANNELS ? SR_LOGIC_FILTER_MAX_CHANNELS : n;
+}
+
+static char *filter_widths_to_text(const struct dev_context *devc,
+	unsigned int channels)
+{
+	GString *text = g_string_new(NULL);
+	unsigned int i;
+
+	for (i = 0; i < channels; i++) {
+		if (i)
+			g_string_append_c(text, ',');
+		g_string_append_printf(text, "%u", devc->filter_width[i]);
+	}
+
+	return g_string_free(text, FALSE);
+}
+
+static int filter_widths_from_text(const char *text, struct dev_context *devc,
+	unsigned int channels)
+{
+	char **parts;
+	int count, i, ret = SR_OK;
+	uint16_t active = 0, lag = 0;
+	gboolean broadcast;
+
+	if (!text || !channels)
+		return SR_ERR_ARG;
+
+	parts = g_strsplit(text, ",", -1);
+	count = (int)g_strv_length(parts);
+	broadcast = count == 1;
+	if (count > (int)channels) {
+		ret = SR_ERR_ARG;
+		goto out;
+	}
+
+	for (i = 0; i < (int)channels; i++) {
+		const char *field = broadcast ? parts[0]
+			: (i < count ? parts[i] : NULL);
+		unsigned long value = 0;
+
+		if (field && *field) {
+			char *end = NULL;
+
+			value = strtoul(field, &end, 10);
+			if ((end && *end) || value > SR_LOGIC_FILTER_MAX_WIDTH) {
+				ret = SR_ERR_ARG;
+				goto out;
+			}
+		}
+
+		devc->filter_width[i] = (uint8_t)value;
+		if (value) {
+			active |= (uint16_t)(1u << i);
+			if (value > lag)
+				lag = (uint16_t)value;
+		}
+	}
+
+	devc->filter_active = active;
+	devc->filter_lag = lag;
+
+out:
+	g_strfreev(parts);
+	return ret;
+}
+
 static int config_get(uint32_t key, GVariant **data,
 	const struct sr_dev_inst *sdi, const struct sr_channel_group *cg)
 {
@@ -613,6 +696,16 @@ static int config_get(uint32_t key, GVariant **data,
 		/* 2 means USB 2.0, 3 means USB 3.0. */
 		*data = g_variant_new_uint64((uint64_t)devc->usb_version);
 		break;
+	case SR_CONF_LOGIC_FILTER:
+	{
+		char *text = filter_widths_to_text(devc, filter_channel_count(sdi));
+		*data = g_variant_new_string(text);
+		g_free(text);
+		break;
+	}
+	case SR_CONF_FILTER_OUTPUT:
+		*data = g_variant_new_boolean(devc->filter_output);
+		break;
 	default:
 		return SR_ERR_NA;
 	}
@@ -647,6 +740,12 @@ static int config_set(uint32_t key, GVariant *data,
 		break;
 	case SR_CONF_CAPTURE_RATIO:
 		devc->capture_ratio = g_variant_get_uint64(data);
+		break;
+	case SR_CONF_LOGIC_FILTER:
+		return filter_widths_from_text(g_variant_get_string(data, NULL),
+			devc, filter_channel_count(sdi));
+	case SR_CONF_FILTER_OUTPUT:
+		devc->filter_output = g_variant_get_boolean(data);
 		break;
 	default:
 		return SR_ERR_NA;

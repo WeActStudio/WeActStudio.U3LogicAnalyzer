@@ -87,6 +87,29 @@ Press Start on the tool bar, or the space bar, to begin; press again to stop. Wh
 | Channel actions | Right-click a channel label to rename it, show or hide it, or change its height |
 | Sample markers | The view options can draw sample points, which shows how dense the sampling is |
 
+## Channel filter
+
+The channel filter suppresses glitches shorter than a set number of samples. The width is given in samples, is set per channel, takes 0 to 100, and defaults to 0, meaning no filtering.
+
+Right-click a channel label and use the Filter row of the form. The field on the right shows the time that many samples span at the current rate, so 10 samples at 200 MHz reads as 50 ns.
+
+The rule is that a level is confirmed only once it has held for more than the set number of samples. In practice:
+
+- Pulses no wider than the setting disappear entirely.
+- Wider pulses keep both their width and their position.
+- No edge moves in time.
+
+A width of 0 leaves the data untouched. Changing the width re-filters what has already been captured: the waveform and the decoded output update at once, with no need to capture again.
+
+Restrictions and things to be aware of:
+
+- The width cannot be changed while a capture is running; stop it first. The data is still growing, and re-filtering it would compete with the sampling for the same buffer.
+- Saved sessions and exported data always hold the original samples. The filter changes what is shown, measured and decoded, never what is stored, so changing the width loses nothing.
+- Different widths on different channels do not shift those channels relative to each other; only the suppressed pulses go away and the remaining edges stay where they were.
+- The trigger is judged on the filtered signal as well, so a glitch shorter than the setting cannot start a capture. That part is done inside the driver; a capture taken from the command line or by an agent is unaffected, as described under Options of the command line tool.
+- A trigger with more than one stage does not have its condition filtered; the samples are still filtered. A multi-stage trigger rewinds and re-judges, and filtered data cannot be rewound with it, so filtering there would judge the wrong samples.
+- Once a width is set, the waveform keeps a filtered copy of each data segment next to the original, so the memory it needs doubles. Long captures should be shortened accordingly, or channels nobody watches turned off.
+
 ## Protocol decoders
 
 The decoder button (or `D`) opens the panel on the right:
@@ -249,6 +272,9 @@ Describe the task and let the agent assemble the command:
 | `--scan` | List devices together with the driver identifier and connection string, e.g. `wch-ch32h417:conn=ch375/4-2`. A WeAct CH32H417 reports `wch-ch32h417` (CH375DLL) or `wch-ch32h417-libusb`, an fx2lafw board reports `fx2lafw` |
 | `-d` | Driver identifier, as returned by `--scan`. With several boards attached, pass the full connection string to pick one |
 | `-c` | Device options, colon separated, e.g. `samplerate=4m:voltage_threshold=1.2-1.2`. `voltage_threshold` is a range and has to be written `low-high`; a single value is rejected |
+| `-c logic_filter` | Channel filter width in samples. One number applies to every channel; a comma separated list sets them one by one, e.g. `0,10,0`. Range 0-100, 0 turns it off. The trigger is judged on the filtered signal |
+| `-c filter_output` | `1` writes filtered samples to the file, the default `0` writes the original ones. With `1` the stored samples have been rewritten and the raw waveform cannot be recovered |
+| `-c buffer_threshold` | Threshold voltage at the buffer board, in volts. Any value from 0.697 to 2.300 is accepted and rounded to the nearest step. Only the V2 (b5) board offers it, and it cannot be combined with `voltage_threshold` in the same capture |
 | `--samples` / `--time` | Capture length in samples / in milliseconds. `--time` takes neither a negative value nor one that overflows the integer range |
 | `--frames` | Number of frames to capture. It has to be used together with `--samples` or `--time`, which say how long a frame is; on its own the first frame never ends |
 | `-o` | Output file. Without `-O` the extension picks the format: `.sr` for a session file (opened directly by the application), `.vcd`, `.csv`, `.bin`, `.txt`, `.hex`, `.json`, `.la8`, `.ols`, `.wav`. An extension none of those match is written as `.sr` |

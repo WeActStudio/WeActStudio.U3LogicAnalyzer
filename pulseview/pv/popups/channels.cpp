@@ -1494,10 +1494,7 @@ void Channels::retranslate_ui()
 	}
 
 	if (threshold_label_ && voltage_level_spinbox_)
-		threshold_label_->setText(tr("Threshold Level") + ": " +
-			QString::number(voltage_level_spinbox_->value() / 2, 'f', 2) + "V" +
-			", " + QString::number(voltage_level_spinbox_->value() / 2 * 1.394, 'f', 2) +
-			"V" + "(" + tr("Buffer Board") + ")");
+		update_threshold_label(voltage_level_spinbox_->value());
 
 	if (key_checkbox_) {
 		key_checkbox_->setText(tr("Use board key for capture"));

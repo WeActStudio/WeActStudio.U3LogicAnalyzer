@@ -25,9 +25,13 @@
 
 #include "segment.hpp"
 
+#include <array>
+#include <functional>
 #include <vector>
 
 #include <QObject>
+
+#include <libsigrok/logic_filter.h>
 
 using std::enable_shared_from_this;
 using std::pair;
@@ -78,6 +82,8 @@ public:
 
 	virtual ~LogicSegment();
 
+	void set_complete() override;
+
 	/**
 	 * Using enable_shared_from_this prevents the normal use of shared_ptr
 	 * instances by users of LogicSegment instances. Instead, shared_ptrs may
@@ -103,6 +109,31 @@ public:
 		uint64_t data_size, vector<uint8_t>& destination);
 
 	void get_samples(int64_t start_sample, int64_t end_sample, uint8_t* dest) const;
+
+	/**
+	 * Copy the glitch-filtered samples of a range, one sample per unit_size
+	 * bytes, in the same layout get_samples() produces. The raw data is what
+	 * the file keeps and what gets exported; this is what the decoder and the
+	 * measurement cursors look at.
+	 */
+	void get_samples_filtered(uint64_t start_sample, uint64_t count,
+		uint8_t *dest) const;
+
+	/**
+	 * Per-channel glitch filter width in samples, 0 turning a channel off.
+	 * A width change drops whatever was filtered so far and rebuilds it,
+	 * which is why it is only accepted while no capture is running.
+	 */
+	void set_filter_widths(const uint8_t *widths, unsigned int channels);
+	bool has_filter() const;
+	unsigned int filter_width(unsigned int channel) const;
+
+	/**
+	 * Told 0..100 while a width change rebuilds the data. Runs on the thread
+	 * that called set_filter_widths(), which is the one that has to keep the
+	 * window painting, so it is not free of re-entrancy.
+	 */
+	void set_progress_callback(std::function<void(int)> callback);
 
 	/**
 	 * Check if a range of samples has no transitions (all samples identical).
@@ -137,6 +168,30 @@ public:
 	bool find_nearest_edge_left(uint64_t origin_sample, int sig_index,
 		EdgePair &result);
 
+	/**
+	 * Finds the span that any of the given channels actually changes in.
+	 *
+	 * A capture is usually much longer than its interesting part: the board
+	 * runs, then something happens, then it idles again. Fitting the view to
+	 * the whole capture shows two flat lines and a sliver in between.
+	 *
+	 * The mip map already marks every block that contains a change, so this
+	 * walks blocks rather than samples. The answer is block-accurate, which is
+	 * all a fit needs since the caller puts a margin around it.
+	 *
+	 * The blocks that change are grouped into runs, with a gap of a few
+	 * blocks breaking a run, and the busiest run is the answer. Taking the
+	 * first and last block instead would let a single edge at the start of
+	 * the capture stretch the extents back over the whole of it.
+	 *
+	 * @param[in] sig_mask Bit per channel to look at.
+	 * @param[out] first First sample of the run that changes most.
+	 * @param[out] last One past the last sample of that run.
+	 * @return False when nothing changes at all.
+	 */
+	bool get_change_extents(uint64_t sig_mask, uint64_t &first,
+		uint64_t &last) const;
+
 private:
 	uint64_t unpack_sample(const uint8_t *ptr) const;
 	void pack_sample(uint8_t *ptr, uint64_t value);
@@ -145,6 +200,32 @@ private:
 	bool wch_reallocate_mipmap_level(MipMapLevel &m, uint16_t level);
 	void append_payload_to_mipmap();
 	void append_payload_to_mipmap_decode();
+
+	/*
+	 * The filter runs as the samples arrive: a sample is settled once the
+	 * widest width after it has been appended, so the tail is carried in the
+	 * state until more data arrives. filtered_ holds what is settled and
+	 * therefore trails sample_count_ by at most that width while a capture
+	 * is running; set_complete() fills the tail so reads never run short.
+	 */
+	void advance_filter_locked();
+	void finalize_filter_locked();
+	void rebuild_filter_locked();
+	void rebuild_mipmap_from_filtered_locked();
+	void free_mipmaps_locked();
+	/**
+	 * @param pct_from Report progress from this percentage, or -1 to stay
+	 *                 silent. Silence is what the capture path wants: it
+	 *                 appends a few blocks at a time and a callback there
+	 *                 would fire once per sample batch.
+	 */
+	void advance_mipmap_from_filtered_locked(int pct_from = -1, int pct_to = 100);
+	void advance_higher_mipmaps_locked();
+	void report_progress(int percent)
+	{
+		if (progress_callback_)
+			progress_callback_(percent);
+	}
 	uint64_t get_unpacked_sample(uint64_t index) const;
 
 	template <class T> void downsampleTmain(const T*&in, T &acc, T &prev);
@@ -158,6 +239,7 @@ private:
 
 private:
 	Logic& owner_;
+	std::function<void(int)> progress_callback_;
 	uint64_t mipmapAppendLength_[ScaleStepCount];
 	struct MipMapLevel mip_map_[ScaleStepCount];
 	uint64_t last_append_sample_;
@@ -170,6 +252,13 @@ private:
 	friend struct LogicSegmentTest::Pulses;
 	friend struct LogicSegmentTest::LongPulses;
 	uint64_t samplerate_;
+
+	std::array<uint8_t, SR_LOGIC_FILTER_MAX_CHANNELS> filter_width_{};
+	unsigned int filter_channels_ = 0;
+	uint16_t filter_active_ = 0;
+	struct sr_logic_filter_state filter_state_;
+	std::vector<uint8_t> filtered_;
+	uint64_t filtered_samples_ = 0;
 };
 
 } // namespace data

@@ -47,14 +47,16 @@ private:
 	QWidget *create_card(const AgentPromptEntry &entry, QWidget *parent);
 
 	/*
-	 * The five bodies only exist in the two languages the builds ship
+	 * The bodies only exist in the two languages the builds ship
 	 * complete text for, so they are kept out of tr(): going through it
 	 * would put every one of them into all four .ts files, untranslated.
 	 * Titles and button labels are short and do use tr().
 	 */
 	static const AgentPromptEntry EntriesZh[];
 	static const AgentPromptEntry EntriesEn[];
-	static const int EntryCount = 5;
+
+	/* Counted from the arrays, so that adding an entry is one edit. */
+	static const int EntryCount;
 };
 
 } // namespace dialogs

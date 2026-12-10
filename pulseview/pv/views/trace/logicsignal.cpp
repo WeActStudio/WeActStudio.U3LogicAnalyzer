@@ -29,6 +29,9 @@
 #include <QDateTime>
 #include <QApplication>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QSpinBox>
 #include <QToolBar>
 
 #include "logicsignal.hpp"
@@ -126,12 +129,12 @@ std::map<QString, QVariant> LogicSignal::save_settings() const
 	std::map<QString, QVariant> result;
 
 	result["trace_height"] = signal_height_;
-	for (auto it : trigger_selected_map_){
-		if (it.second == true) {
-			result["trigger_type"] = it.first;
-			break;
-		}
-	}
+
+	/*
+	 * The trigger condition is not saved here: it belongs to the session, is
+	 * written there as soon as it changes, and a copy per view would let two
+	 * views of one channel disagree about it.
+	 */
 	return result;
 }
 
@@ -219,9 +222,18 @@ void LogicSignal::restore_settings(std::map<QString, QVariant> settings)
 		base_->height_ = signal_height();
 	}
 	
+	/*
+	 * The condition lives in the session now. A file written by an older
+	 * version has it under this view instead, so that is the fallback; the
+	 * next save writes it to the new place and the old key ages out on its
+	 * own, with no migration step to run.
+	 */
+	QString trigger_type = base_ ? base_->trigger_type() : QString();
 	entry = settings.find("trigger_type");
-	if (entry != settings.end()) {
-		QString trigger_type = settings["trigger_type"].toString();
+	if (entry != settings.end() && trigger_type.isEmpty())
+		trigger_type = settings["trigger_type"].toString();
+
+	if (!trigger_type.isEmpty()) {
 		TriggerMatchType * trigger_ptr =  nullptr;
 		if (trigger_type == "low")
 			trigger_match_ = TriggerMatchType::ZERO;
@@ -235,6 +247,9 @@ void LogicSignal::restore_settings(std::map<QString, QVariant> settings)
 			trigger_match_ = TriggerMatchType::EDGE;
 		else
 			trigger_match_ = nullptr;
+
+		if (base_)
+			base_->set_trigger_type(trigger_match_ ? trigger_type : QString());
 		modify_trigger();
 	}
 }
@@ -248,6 +263,8 @@ void LogicSignal::on_set_none_trigger()
 			trigger.second = false;
 	}
 	trigger_match_ = nullptr;
+	if (base_)
+		base_->set_trigger_type(QString());
 	modify_trigger();
 }
 
@@ -710,6 +727,43 @@ void LogicSignal::populate_popup_form(QWidget *parent, QFormLayout *form)
 		this, SLOT(on_signal_height_changed(int)));
 	form->addRow(tr("Trace height"), signal_height_sb_);
 
+	/*
+	 * Glitch filter. The sample count is what gets stored; the time next to
+	 * it is only a translation for the rate in use, so the two are always
+	 * shown together rather than in one field that changes meaning.
+	 */
+	filter_samples_sb_ = new QSpinBox(parent);
+	filter_samples_sb_->setRange(0, 100);
+	filter_samples_sb_->setSingleStep(1);
+	filter_samples_sb_->setSuffix(tr(" samples"));
+	filter_samples_sb_->setValue((int)base_->filter_samples());
+	filter_samples_sb_->setToolTip(tr("Pulses of this many samples or shorter are "
+		"suppressed. Edges keep their position."));
+
+	filter_time_label_ = new QLabel(filter_time_text(filter_samples_sb_->value()),
+		parent);
+
+	QWidget *filter_row = new QWidget(parent);
+	QHBoxLayout *filter_layout = new QHBoxLayout(filter_row);
+	filter_layout->setContentsMargins(0, 0, 0, 0);
+	filter_layout->addWidget(filter_samples_sb_);
+	filter_layout->addWidget(filter_time_label_);
+	filter_layout->addStretch();
+	form->addRow(tr("Filter"), filter_row);
+
+	connect(filter_samples_sb_, SIGNAL(valueChanged(int)),
+		this, SLOT(on_filter_samples_changed(int)));
+
+	/*
+	 * A width change re-filters the data that is already there, which would
+	 * compete with a running capture for the segment lock. Colours are free
+	 * to change at any time because they only affect drawing.
+	 */
+	if (session_.get_capture_state() != Session::Stopped) {
+		filter_samples_sb_->setEnabled(false);
+		filter_time_label_->setEnabled(false);
+	}
+
 	// Trigger settings
 	const vector<int32_t> trig_types = get_trigger_types();
 
@@ -773,6 +827,77 @@ void LogicSignal::populate_popup_form(QWidget *parent, QFormLayout *form)
 
 		form->addRow(tr("Trigger"), trigger_bar_);
 	}
+}
+
+QString LogicSignal::filter_time_text(int samples) const
+{
+	if (samples <= 0)
+		return QStringLiteral("—");
+
+	/*
+	 * The device knows its rate before anything has been captured, and a file
+	 * carries it in its segments. get_samplerate() is the fallback for a file;
+	 * it answers 1 when there is no rate at all, which has to be treated as
+	 * unknown rather than turned into a time.
+	 */
+	double rate = session_.device_samplerate();
+
+	if (rate <= 0.0)
+		rate = session_.get_samplerate();
+	if (rate <= 1.0)
+		return QStringLiteral("—");
+
+	const double seconds = samples / rate;
+	double value;
+	const char *unit;
+
+	if (seconds < 1e-6) {
+		value = seconds * 1e9;
+		unit = "ns";
+	} else if (seconds < 1e-3) {
+		value = seconds * 1e6;
+		unit = "µs";
+	} else {
+		value = seconds * 1e3;
+		unit = "ms";
+	}
+
+	/*
+	 * 'g' renders 1000 as "1e+03", which no one reads as a time. Keep it
+	 * plain, with only as many decimals as the number needs.
+	 */
+	const int decimals = value >= 100.0 ? 0 : (value >= 10.0 ? 1 : 2);
+	QString number = QString::number(value, 'f', decimals);
+
+	while (number.endsWith('0'))
+		number.chop(1);
+	if (number.endsWith('.'))
+		number.chop(1);
+
+	return QString("%1 %2").arg(number).arg(QLatin1String(unit));
+}
+
+void LogicSignal::on_filter_samples_changed(int samples)
+{
+	if (filter_time_label_)
+		filter_time_label_->setText(filter_time_text(samples));
+
+	if (!base_)
+		return;
+
+	/* Typing a value and then typing it back leaves nothing to rebuild. */
+	if (base_->filter_samples() == (unsigned int)samples)
+		return;
+
+	/*
+	 * The value is stored right away so that closing the panel and reopening
+	 * it shows what was typed. Only the rebuild waits: a spin box stepped
+	 * from 0 to 100 fires this once per step, and each rebuild walks the
+	 * whole capture. The wait lives in the session so that changes made to
+	 * several channels still become a single rebuild.
+	 */
+	base_->set_filter_samples((unsigned int)samples);
+	session_.schedule_refilter();
 }
 
 void LogicSignal::modify_trigger()
@@ -882,7 +1007,33 @@ void LogicSignal::on_trigger()
 	action->setChecked(true);
 	trigger_match_ = trigger_type_from_action(action);
 
+	/*
+	 * The condition is stored on the session, and it is written down as soon
+	 * as it changes: a session saved before the view is asked for its
+	 * settings would otherwise keep whatever was there before.
+	 */
+	if (base_)
+		base_->set_trigger_type(trigger_match_
+			? trigger_keyword(action) : QString());
+
 	modify_trigger();
+}
+
+QString LogicSignal::trigger_keyword(QAction *action) const
+{
+	if (!action || action == trigger_none_)
+		return QString();
+	if (action == trigger_low_)
+		return QStringLiteral("low");
+	if (action == trigger_high_)
+		return QStringLiteral("high");
+	if (action == trigger_rising_)
+		return QStringLiteral("raising");
+	if (action == trigger_falling_)
+		return QStringLiteral("falling");
+	if (action == trigger_change_)
+		return QStringLiteral("change");
+	return QString();
 }
 
 void LogicSignal::on_signal_height_changed(int height)
