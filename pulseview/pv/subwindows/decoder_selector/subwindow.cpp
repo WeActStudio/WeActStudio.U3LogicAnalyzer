@@ -23,14 +23,20 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QAction>
+#include <QClipboard>
 #include <QDebug>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QProxyStyle>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPalette>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -40,6 +46,34 @@
 #include "pv/subwindows/decoder_selector/subwindow.hpp"
 
 #include <libsigrokdecode/libsigrokdecode.h>
+
+namespace {
+
+/*
+ * A flat magnifier in the line style of the icons the style draws itself.
+ * It is painted rather than shipped as an SVG because the colour has to come
+ * from the palette: a fixed one would disappear in the other theme.
+ */
+QIcon magnifier_icon(const QPalette &palette)
+{
+	const qreal scale = 2.0;
+	QPixmap pm(int(16 * scale), int(16 * scale));
+	pm.fill(Qt::transparent);
+
+	QPainter painter(&pm);
+	painter.setRenderHint(QPainter::Antialiasing);
+	painter.scale(scale, scale);
+	QPen pen(palette.color(QPalette::Text), 1.5);
+	pen.setCapStyle(Qt::RoundCap);
+	painter.setPen(pen);
+	painter.drawEllipse(QPointF(6.6, 6.6), 4.4, 4.4);
+	painter.drawLine(QPointF(10.0, 10.0), QPointF(13.6, 13.6));
+	painter.end();
+
+	return QIcon(pm);
+}
+
+}  // namespace
 #include "subwindow.hpp"  // Required only for lupdate since above include isn't recognized
 
 #define DECODERS_HAVE_TAGS \
@@ -128,15 +162,45 @@ void QCustomTreeView::currentChanged(const QModelIndex& current,
 }
 
 
+QModelIndex QCustomTreeView::row_index_at(const QPoint& pos) const
+{
+	QModelIndex index = indexAt(pos);
+
+	if (!index.isValid())
+		// Nothing is drawn there, but the row still spans the full width.
+		index = indexAt(QPoint(qMax(1, columnWidth(0) / 2), pos.y()));
+
+	// A click anywhere on the row has to act on the row, and expanding only
+	// works on the first column: the last column stretches over the empty
+	// room to the right of the text, so its index would be a dead end.
+	if (index.isValid() && index.column() != 0)
+		index = index.sibling(index.row(), 0);
+
+	return index;
+}
+
+
 void QCustomTreeView::mousePressEvent(QMouseEvent* event)
 {
 	// Remember what the press hit, so that the release can tell whether
 	// the view has reacted on its own in the meantime (it does when the
 	// branch indicator is clicked).
-	press_index_ = indexAt(event->pos());
+	press_index_ = row_index_at(event->pos());
 	press_was_expanded_ = press_index_.isValid() && isExpanded(press_index_);
 
 	QTreeView::mousePressEvent(event);
+}
+
+
+void QCustomTreeView::mouseDoubleClickEvent(QMouseEvent* event)
+{
+	// The release that follows this one belongs to the double click; the
+	// first click of the pair has already opened or closed the category.
+	if ((event->button() == Qt::LeftButton) &&
+		row_index_at(event->pos()).isValid())
+		drop_next_release_ = true;
+
+	QTreeView::mouseDoubleClickEvent(event);
 }
 
 
@@ -144,10 +208,15 @@ void QCustomTreeView::mouseReleaseEvent(QMouseEvent* event)
 {
 	QTreeView::mouseReleaseEvent(event);
 
+	if (drop_next_release_) {
+		drop_next_release_ = false;
+		return;
+	}
+
 	// A category opens and closes on a single click. Decoders are leaves
 	// and keep the behaviour they had; a click on the branch indicator is
 	// left to the view, which is what the state comparison is for.
-	const QModelIndex index = indexAt(event->pos());
+	const QModelIndex index = row_index_at(event->pos());
 
 	if ((event->button() != Qt::LeftButton) || !index.isValid() ||
 		(index != press_index_) || (model()->rowCount(index) == 0) ||
@@ -184,9 +253,9 @@ SubWindow::SubWindow(Session& session, QWidget* parent) :
 	splitter_->addWidget(upper_container);
 	splitter_->addWidget(info_box_);
 
-	const QIcon filter_icon(QIcon(":/icons/search.svg"));
 	filter->setClearButtonEnabled(true);
-	filter->addAction(filter_icon, QLineEdit::LeadingPosition);
+	filter_icon_ = filter->addAction(magnifier_icon(filter->palette()),
+		QLineEdit::LeadingPosition);
 
 
 	sort_filter_model_->setSourceModel(model_);
@@ -210,6 +279,10 @@ SubWindow::SubWindow(Session& session, QWidget* parent) :
 		tree_view_->setStyle(branch_style);
 	}
 	tree_view_->setRootIsDecorated(true);
+	/* Without this the view asks for the width of its widest column, and the
+	 * dock treats that as the room it needs: one long decoder name then
+	 * decided how wide the whole side window opened. */
+	tree_view_->setSizeAdjustPolicy(QAbstractScrollArea::AdjustIgnored);
 	// A category is opened and closed with a single click (see
 	// QCustomTreeView), so the double click must not do it a second time.
 	tree_view_->setExpandsOnDoubleClick(false);
@@ -261,23 +334,31 @@ SubWindow::SubWindow(Session& session, QWidget* parent) :
 	connect(tree_view_, SIGNAL(activated(const QModelIndex&)),
 		this, SLOT(on_item_activated(const QModelIndex&)));
 
+	tree_view_->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(tree_view_, SIGNAL(customContextMenuRequested(const QPoint&)),
+		this, SLOT(show_context_menu(const QPoint&)));
+
+	GlobalSettings settings;
+	const QStringList favorite_ids =
+		settings.value(GlobalSettings::Key_Dec_Favorites).toStringList();
+	model_->load_favorites(favorite_ids);
+	connect(model_, SIGNAL(favorites_changed(const QStringList&)),
+		this, SLOT(on_favorites_changed(const QStringList&)));
+
+	/* Opened on start when it holds something: the group sits at the top to be
+	 * reached without a click, and a closed group would not show what is in
+	 * it. */
+	if (!favorite_ids.isEmpty()) {
+		const QModelIndex group = favorite_group_index();
+		if (group.isValid())
+			tree_view_->setExpanded(group, true);
+	}
+
 	connect(this, SIGNAL(new_decoders_selected(vector<const srd_decoder*>)),
 		&session, SLOT(on_new_decoders_selected(vector<const srd_decoder*>)));
 
 	// Place the keyboard cursor in the filter QLineEdit initially
 	filter->setFocus();
-}
-
-bool SubWindow::has_toolbar() const
-{
-	return true;
-}
-
-QToolBar* SubWindow::create_toolbar(QWidget *parent) const
-{
-	QToolBar* toolbar = new QToolBar(parent);
-
-	return toolbar;
 }
 
 int SubWindow::minimum_width() const
@@ -349,9 +430,9 @@ void SubWindow::on_item_changed(const QModelIndex& index)
 
 #if DECODERS_HAVE_TAGS
 		for (GSList* li = (GSList*)d->tags; li; li = li->next) {
+			const QString tag = translate_tag((char*)li->data);
 			QString s = (li == (GSList*)d->tags) ?
-				tr((char*)li->data) :
-				QString(tr(", %1")).arg(tr((char*)li->data));
+				tag : QString(tr(", %1")).arg(tag);
 			tags.append(s);
 		}
 #endif
@@ -492,17 +573,96 @@ void SubWindow::on_filter_return_pressed()
 		tree_view_->activated(last_valid_index);
 }
 
+QModelIndex SubWindow::favorite_group_index() const
+{
+	return sort_filter_model_->mapFromSource(model_->favorites_group_index());
+}
+
+void SubWindow::on_favorites_changed(const QStringList& ids)
+{
+	GlobalSettings settings;
+	settings.setValue(GlobalSettings::Key_Dec_Favorites, ids);
+
+	/* The group is worth opening once something is in it: the reason to pick
+	 * a decoder out of the list is to reach it quickly the next time. */
+	const QModelIndex group = favorite_group_index();
+	if (group.isValid())
+		tree_view_->setExpanded(group, !ids.isEmpty());
+}
+
+void SubWindow::show_context_menu(const QPoint& pos)
+{
+	const QModelIndex index = tree_view_->indexAt(pos);
+
+	/* The ID lives in column 2 and only decoder rows carry one, so an empty
+	 * string here means the click was on a group or on empty space. */
+	QString decoder_id;
+	if (index.isValid() && index.parent().isValid())
+		decoder_id = index.model()->index(index.row(), 2, index.parent())
+			.data(Qt::DisplayRole).toString();
+
+	QMenu menu(this);
+
+	/* A right-click menu says what a command is called, not what it does;
+	 * the two entries that change something outside this window get a line of
+	 * their own for that. */
+	menu.setToolTipsVisible(true);
+
+	if (!decoder_id.isEmpty()) {
+		QAction* add_action = menu.addAction(tr("Add to Decoder Stack"));
+		add_action->setToolTip(tr("Same as double-clicking the decoder."));
+		connect(add_action, &QAction::triggered, this, [this, index]() {
+			on_item_activated(index);
+		});
+
+		const bool favorite = model_->is_favorite(decoder_id);
+		QAction* favorite_action = menu.addAction(
+			favorite ? tr("Remove from Favorites") : tr("Add to Favorites"));
+		favorite_action->setToolTip(tr("The decoder is then one click away in the Favorites group."));
+		connect(favorite_action, &QAction::triggered, this,
+			[this, decoder_id, favorite]() {
+				model_->set_favorite(decoder_id, !favorite);
+			});
+
+		QAction* copy_action = menu.addAction(tr("Copy ID"));
+		copy_action->setToolTip(tr("Copies the decoder ID, for the -P option of the command line tools."));
+		connect(copy_action, &QAction::triggered, this, [decoder_id]() {
+			QApplication::clipboard()->setText(decoder_id);
+		});
+
+		menu.addSeparator();
+	}
+
+	QAction* expand_action = menu.addAction(tr("Expand All"));
+	connect(expand_action, &QAction::triggered, tree_view_, &QTreeView::expandAll);
+
+	QAction* collapse_action = menu.addAction(tr("Collapse All"));
+	connect(collapse_action, &QAction::triggered, tree_view_, &QTreeView::collapseAll);
+
+	menu.exec(tree_view_->viewport()->mapToGlobal(pos));
+}
+
 void SubWindow::changeEvent(QEvent *event)
 {
 	if (event->type() == QEvent::LanguageChange) {
 		model_->retranslate();
 
-		/* The notice is the only text here that this window owns: the
-		 * description of a selected decoder comes from the decoder itself
-		 * and is not translated. */
+		/* The description of a selected decoder comes from the decoder, which
+		 * picked its language by the time this arrives: ask it again so the
+		 * pane follows the change instead of waiting for the next click. */
+		const QModelIndex current = tree_view_->currentIndex();
+		if (current.isValid())
+			on_item_changed(current);
+
+		/* The notice is the only text here that this window owns. */
 		if (info_label_header_->text().isEmpty())
 			info_label_body_->setText(QString(tr(initial_notice)));
 	}
+
+	/* The magnifier is a painted pixmap, so a theme switch leaves it in the
+	 * colours of the old palette until it is painted again. */
+	if (event->type() == QEvent::PaletteChange && filter_icon_)
+		filter_icon_->setIcon(magnifier_icon(palette()));
 
 	SubWindowBase::changeEvent(event);
 }

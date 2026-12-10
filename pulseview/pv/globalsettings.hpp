@@ -94,6 +94,7 @@ public:
 	static const QString Key_View_ConversionThresholdDispMode;
 	static const QString Key_View_DefaultDivHeight;
 	static const QString Key_View_DefaultLogicHeight;
+	static const QString Key_View_SubWindowWidth;
 	static const QString Key_View_ShowHoverMarker;
 	static const QString Key_View_SnapDistance;
 	static const QString Key_View_CursorFillColor;
@@ -104,6 +105,8 @@ public:
 	static const QString Key_Dec_ExportFormat;
 	static const QString Key_Dec_AlwaysShowAllRows;
 	static const QString Key_Dec_ColoredAnnotations;
+	static const QString Key_Dec_Favorites;
+	static const QString Key_Dec_FavoritesSeeded;
 	static const QString Key_Log_BufferSize;
 	static const QString Key_Log_NotifyOfStacktrace;
 	

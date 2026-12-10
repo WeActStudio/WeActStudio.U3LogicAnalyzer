@@ -31,13 +31,22 @@ namespace decoder_selector {
 DecoderCollectionItem::DecoderCollectionItem(const vector<QVariant>& data,
 	shared_ptr<DecoderCollectionItem> parent) :
 	data_(data),
-	parent_(parent)
+	parent_(parent),
+	rank_(Rank_Decoder)
 {
 }
 
 void DecoderCollectionItem::appendSubItem(shared_ptr<DecoderCollectionItem> item)
 {
 	subItems_.push_back(item);
+}
+
+void DecoderCollectionItem::removeSubItem(int row)
+{
+	if ((row < 0) || (row >= static_cast<int>(subItems_.size())))
+		return;
+
+	subItems_.erase(subItems_.begin() + row);
 }
 
 shared_ptr<DecoderCollectionItem> DecoderCollectionItem::subItem(int row) const
@@ -100,6 +109,16 @@ void DecoderCollectionItem::setData(int column, const QVariant& value)
 	} catch (out_of_range&) {
 		// A column the item does not carry is not an error; nothing to set.
 	}
+}
+
+int DecoderCollectionItem::rank() const
+{
+	return rank_;
+}
+
+void DecoderCollectionItem::setRank(int rank)
+{
+	rank_ = rank;
 }
 
 } // namespace decoder_selector

@@ -261,6 +261,7 @@ const QString GlobalSettings::Key_View_ShowAnalogMinorGrid = "View_ShowAnalogMin
 const QString GlobalSettings::Key_View_ConversionThresholdDispMode = "View_ConversionThresholdDispMode";
 const QString GlobalSettings::Key_View_DefaultDivHeight = "View_DefaultDivHeight";
 const QString GlobalSettings::Key_View_DefaultLogicHeight = "View_DefaultLogicHeight";
+const QString GlobalSettings::Key_View_SubWindowWidth = "View_SubWindowWidth";
 const QString GlobalSettings::Key_View_ShowHoverMarker = "View_ShowHoverMarker";
 const QString GlobalSettings::Key_View_SnapDistance = "View_SnapDistance";
 const QString GlobalSettings::Key_View_CursorFillColor = "View_CursorFillColor";
@@ -271,6 +272,8 @@ const QString GlobalSettings::Key_Dec_InitialStateConfigurable = "Dec_InitialSta
 const QString GlobalSettings::Key_Dec_ExportFormat = "Dec_ExportFormat";
 const QString GlobalSettings::Key_Dec_AlwaysShowAllRows = "Dec_AlwaysShowAllRows";
 const QString GlobalSettings::Key_Dec_ColoredAnnotations = "Dec_ColoredAnnotations";
+const QString GlobalSettings::Key_Dec_Favorites = "Dec_Favorites";
+const QString GlobalSettings::Key_Dec_FavoritesSeeded = "Dec_FavoritesSeeded";
 const QString GlobalSettings::Key_Log_BufferSize = "Log_BufferSize";
 const QString GlobalSettings::Key_Log_NotifyOfStacktrace = "Log_NotifyOfStacktrace";
 const QString GlobalSettings::Key_ThresholdLevel = "ThresholdLevel";
@@ -396,6 +399,11 @@ void GlobalSettings::set_defaults_where_needed()
 	if (!contains(Key_View_DefaultLogicHeight))
 		setValue(Key_View_DefaultLogicHeight, 25);
 
+	/* A side window wide enough for a decoder name and a few lines of its
+	 * description, and no wider: the waveform is what the window is for. */
+	if (!contains(Key_View_SubWindowWidth))
+		setValue(Key_View_SubWindowWidth, 420);
+
 	if (!contains(Key_View_ShowHoverMarker))
 		setValue(Key_View_ShowHoverMarker, false);
 
@@ -411,6 +419,19 @@ void GlobalSettings::set_defaults_where_needed()
 	// The colours are what tells the annotation rows apart.
 	if (!contains(Key_Dec_ColoredAnnotations))
 		setValue(Key_Dec_ColoredAnnotations, true);
+
+	/* Decoder IDs, in the order they were picked. Installations that never
+	 * used the group start with the peripherals an MCU brings along; the
+	 * flag makes that a one-time preset, so a group emptied on purpose
+	 * stays empty across restarts. */
+	if (!contains(Key_Dec_FavoritesSeeded)) {
+		if (!contains(Key_Dec_Favorites) ||
+			value(Key_Dec_Favorites).toStringList().isEmpty())
+			setValue(Key_Dec_Favorites, QStringList()
+				<< "spi" << "uart" << "i2c" << "pwm"
+				<< "i2s" << "can" << "swd" << "jtag");
+		setValue(Key_Dec_FavoritesSeeded, true);
+	}
 
 	// %c was used for the row name in the past so we need to transition such users
 	if (!contains(Key_Dec_ExportFormat) ||
