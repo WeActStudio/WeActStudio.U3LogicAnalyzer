@@ -93,6 +93,14 @@ protected:
 	virtual void drag_by(const QPoint &delta);
 
 	/**
+	 * Drag the background vertically only, used while the time axis is
+	 * clamped at one end of the capture.
+	 * @param delta the drag offset in pixels.
+	 * @remarks The default implementation does nothing.
+	 */
+	virtual void drag_by_vertical(const QPoint &delta);
+
+	/**
 	 * Sets this item into the un-dragged state.
 	 */
 	virtual void drag_release();

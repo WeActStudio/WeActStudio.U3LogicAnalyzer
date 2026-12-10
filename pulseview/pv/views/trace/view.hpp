@@ -267,6 +267,16 @@ public:
 
 	void zoom_fit(bool gui_state);
 
+	/**
+	 * Fits the view to the part of the capture that actually changes
+	 * something, plus a little margin, instead of the whole capture.
+	 *
+	 * A board that runs for ten milliseconds to show a burst of two would
+	 * otherwise fill the screen with two flat lines after "Zoom to Fit".
+	 * Does nothing when no visible channel changes anywhere.
+	 */
+	void zoom_waveform_fit();
+
 	virtual void focus_on_range(uint64_t start_sample, uint64_t end_sample);
 
 	/**

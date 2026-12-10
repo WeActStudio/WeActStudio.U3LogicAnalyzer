@@ -27,12 +27,16 @@
 #include <cstdint>
 
 #include <QAction>
+#include <QLabel>
+#include <QMenu>
 #include <QSpinBox>
 #include <QToolBar>
 #include <QToolButton>
 #include <QWidget>
+#include <QWidgetAction>
 
 #include <pv/session.hpp>
+#include <pv/widgets/hovertoolbutton.hpp>
 #include <thread>
 #include "trace.hpp"
 #include <pthread.h>
@@ -81,7 +85,12 @@ protected:
 	QAction *const action_view_zoom_in_;
 	QAction *const action_view_zoom_out_;
 	QAction *const action_view_zoom_fit_;
-	QToolButton *const zoom_fit_button_;
+	widgets::HoverToolButton *const zoom_fit_button_;
+	QMenu *const menu_zoom_fit_;
+	QWidgetAction *const action_zoom_fit_menu_;
+	QWidgetAction *const action_zoom_waveform_menu_;
+	QLabel *menu_fit_text_ = nullptr;
+	QLabel *menu_waveform_text_ = nullptr;
 	QAction *const action_view_show_cursors_;
 	QToolButton *const show_cursors_;
 	QToolButton *segment_display_mode_selector_;
@@ -101,6 +110,8 @@ protected Q_SLOTS:
 	void on_actionViewZoomOut_triggered();
 
 	void on_actionViewZoomFit_triggered(bool checked);
+
+	void on_actionViewZoomWaveform_triggered();
 
 	void on_actionViewShowCursors_triggered();
 	void on_cursor_state_changed(bool show);

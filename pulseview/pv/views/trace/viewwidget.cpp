@@ -144,11 +144,16 @@ void ViewWidget::drag_items(const QPoint &delta)
 		if (new_offset_ >= 0 && (new_offset_ + view_.scale() * view_.viewport_width()) <= view_.current_max_offset_) {
 			drag_by(delta);
 		} else {
-			if (new_offset_ < 0){
-			view_.set_offset(0, true);
-		} else{
-			view_.set_offset(view_.current_max_offset_ - view_.scale() * view_.viewport_width(), true);
-		}
+			// set_offset() alone would move the time axis but leave the
+			// horizontal scroll bar where it was; only set_scale_offset()
+			// refreshes it.
+			const double pinned_offset = (new_offset_ < 0) ? 0.0 :
+				view_.current_max_offset_ - view_.scale() * view_.viewport_width();
+			view_.set_scale_offset(view_.scale(), pinned_offset);
+
+			// The time axis is pinned at this end, but the rows still follow
+			// the pointer vertically.
+			drag_by_vertical(delta);
 		}
 	}
 }
@@ -158,6 +163,11 @@ void ViewWidget::drag()
 }
 
 void ViewWidget::drag_by(const QPoint &delta)
+{
+	(void)delta;
+}
+
+void ViewWidget::drag_by_vertical(const QPoint &delta)
 {
 	(void)delta;
 }

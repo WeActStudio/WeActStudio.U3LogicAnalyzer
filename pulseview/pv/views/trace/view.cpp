@@ -951,6 +951,98 @@ void View::zoom_fit(bool gui_state)
 	set_scale_offset(scale.convert_to<double>(), extents.first);
 }
 
+void View::zoom_waveform_fit()
+{
+	struct Span {
+		Timestamp from, to;
+		double coverage;
+	};
+
+	vector<Span> spans;
+
+	for (const shared_ptr<Signal> &s : signals_) {
+		if (!s || !s->enabled())
+			continue;
+
+		const shared_ptr<data::Logic> logic_data = s->base()->logic_data();
+		if (!logic_data)
+			continue;
+
+		const uint64_t mask = 1ULL << s->base()->logic_bit_index();
+
+		for (const shared_ptr<data::LogicSegment> &segment : logic_data->logic_segments()) {
+			uint64_t first = 0, last = 0;
+
+			if (!segment->get_change_extents(mask, first, last))
+				continue;
+
+			double rate = segment->samplerate();
+			rate = (rate <= 0.0) ? 1.0 : rate;
+
+			const Timestamp start = segment->start_time();
+			const uint64_t total = segment->get_sample_count();
+
+			spans.push_back({ start + first / rate, start + last / rate,
+				total ? (double)(last - first) / total : 1.0 });
+		}
+	}
+
+	if (spans.empty())
+		return;
+
+	/*
+	 * A channel active across almost the whole capture is not showing a
+	 * signal to zoom in on: it is either a clock that runs from start to
+	 * end or a pin picking up noise, and either way fitting it would put
+	 * the view back where it started. Such a channel only counts when
+	 * nothing else is left.
+	 */
+	const double limit = 0.9;
+	boost::optional<Timestamp> left_time, right_time;
+
+	for (const Span &span : spans) {
+		if (span.coverage > limit)
+			continue;
+
+		left_time = left_time ? min(*left_time, span.from) : span.from;
+		right_time = right_time ? max(*right_time, span.to) : span.to;
+	}
+
+	if (!left_time || !right_time) {
+		for (const Span &span : spans) {
+			left_time = left_time ? min(*left_time, span.from) : span.from;
+			right_time = right_time ? max(*right_time, span.to) : span.to;
+		}
+	}
+
+	if (!left_time || !right_time)
+		return;
+
+	/*
+	 * Two percent of the span on each side keeps the first and last edge off
+	 * the border. A capture whose change is a single block wide would
+	 * otherwise fit with no room at all, so that case gets a few samples.
+	 */
+	double left = left_time->convert_to<double>();
+	double right = right_time->convert_to<double>();
+	double pad = (right - left) * 0.02;
+
+	if (pad <= 0.0)
+		pad = 1.0 / 200e6;
+
+	left -= pad;
+	right += pad;
+
+	assert(viewport_);
+	const int w = viewport_->width();
+	if (w <= 0 || right <= left)
+		return;
+
+	const Timestamp span(right - left);
+	const Timestamp scale = max(min(span / w, MaxScale), MinScale);
+	set_scale_offset(scale.convert_to<double>(), left);
+}
+
 void View::focus_on_range(uint64_t start_sample, uint64_t end_sample)
 {
 	assert(viewport_);

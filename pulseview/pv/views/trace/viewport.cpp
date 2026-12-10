@@ -138,6 +138,15 @@ void Viewport::drag_by(const QPoint &delta)
 	bezier_start_ = QPointF(0,0);
 }
 
+void Viewport::drag_by_vertical(const QPoint &delta)
+{
+	if (drag_offset_ == boost::none || !allow_vertical_dragging_)
+		return;
+
+	view_.set_v_offset(-drag_v_offset_ - delta.y());
+	bezier_start_ = QPointF(0,0);
+}
+
 void Viewport::drag_release()
 {
 	drag_offset_ = boost::none;

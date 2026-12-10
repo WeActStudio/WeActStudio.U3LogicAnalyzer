@@ -25,7 +25,6 @@
 	<file>icons/settings-views.svg</file>
 	<file>icons/pulseview.png</file>
 	<file>icons/pulseview.svg</file>
-	<file>icons/search.svg</file>
 	<file>icons/status-green.svg</file>
 	<file>icons/status-grey.svg</file>
 	<file>icons/status-red.svg</file>
@@ -54,6 +53,7 @@
 	<file>icons/view-displaymode-single_segment.svg</file>
 	<file>icons/window-new.png</file>
 	<file>icons/zoom-fit-best.png</file>
+	<file>icons/zoom-fit-waveform.svg</file>
 	<file>icons/zoom-in.png</file>
 	<file>icons/zoom-out.png</file>
 	<file>icons/Start.png</file>

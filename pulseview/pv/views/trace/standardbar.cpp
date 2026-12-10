@@ -22,13 +22,18 @@
  */
 
 #include <QAction>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
 #include <QMessageBox>
 #include <QSize>
+#include <QWidgetAction>
 
 #include "standardbar.hpp"
 #include "view.hpp"
 
 #include <pv/mainwindow.hpp>
+#include <pv/shortcuts.hpp>
 std::thread t_proc;
 using pv::views::trace::View;
 #define M (1000*1000UL)
@@ -40,6 +45,43 @@ namespace views {
 
 namespace trace {
 
+/*
+ * A menu row laid out by hand. The style puts the shortcut against a common
+ * left edge instead of the right one, which leaves "F" floating in the middle
+ * of the menu next to a "Shift+F". A stretch between the two labels pushes
+ * every shortcut to the right edge. The row still belongs to an action, so
+ * the menu keeps its highlight and its keyboard navigation.
+ */
+static QLabel *install_menu_row(QMenu *menu, QWidgetAction *action,
+	const QIcon &icon, const QString &keys)
+{
+	QWidget *row = new QWidget(menu);
+	QHBoxLayout *layout = new QHBoxLayout(row);
+	layout->setContentsMargins(26, 5, 14, 5);
+	layout->setSpacing(8);
+
+	QLabel *icon_label = new QLabel(row);
+	icon_label->setPixmap(icon.pixmap(QSize(16, 16)));
+	icon_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+	QLabel *text_label = new QLabel(row);
+	text_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+	QLabel *keys_label = new QLabel(keys, row);
+	keys_label->setAttribute(Qt::WA_TransparentForMouseEvents);
+	keys_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+	layout->addWidget(icon_label);
+	layout->addWidget(text_label);
+	layout->addStretch(1);
+	layout->addWidget(keys_label);
+
+	action->setDefaultWidget(row);
+	menu->addAction(action);
+
+	return text_label;
+}
+
 StandardBar::StandardBar(Session &session, QWidget *parent,
 	View *view, bool add_default_widgets) :
 	QToolBar("Standard Trace View Toolbar", parent),
@@ -48,7 +90,10 @@ StandardBar::StandardBar(Session &session, QWidget *parent,
 	action_view_zoom_in_(new QAction(this)),
 	action_view_zoom_out_(new QAction(this)),
 	action_view_zoom_fit_(new QAction(this)),
-	zoom_fit_button_(new QToolButton(this)),
+	zoom_fit_button_(new pv::widgets::HoverToolButton(this)),
+	menu_zoom_fit_(new QMenu(this)),
+	action_zoom_fit_menu_(new QWidgetAction(this)),
+	action_zoom_waveform_menu_(new QWidgetAction(this)),
 	action_view_show_cursors_(new QAction(this)),
 	segment_display_mode_selector_(new QToolButton(this)),
 	action_sdm_last_(new QAction(this)),
@@ -93,26 +138,58 @@ StandardBar::StandardBar(Session &session, QWidget *parent,
 	// Actions
 	action_view_zoom_in_->setIcon(QIcon(":/icons/zoom-in.png"));
 	// simply using Qt::Key_Plus shows no + in the menu
-	action_view_zoom_in_->setShortcut(QKeySequence::ZoomIn);
+	Shortcuts::get().bind_action("view.zoom_in", "view", action_view_zoom_in_,
+		QKeySequence(QKeySequence::ZoomIn));
 	connect(action_view_zoom_in_, SIGNAL(triggered(bool)),
 		this, SLOT(on_actionViewZoomIn_triggered()));
 
 	action_view_zoom_out_->setIcon(QIcon(":/icons/zoom-out.png"));
-	action_view_zoom_out_->setShortcut(QKeySequence::ZoomOut);
+	Shortcuts::get().bind_action("view.zoom_out", "view", action_view_zoom_out_,
+		QKeySequence(QKeySequence::ZoomOut));
 	connect(action_view_zoom_out_, SIGNAL(triggered(bool)),
 		this, SLOT(on_actionViewZoomOut_triggered()));
 
 	action_view_zoom_fit_->setCheckable(true);
 	action_view_zoom_fit_->setIcon(QIcon(":/icons/zoom-fit-best.png"));
-	action_view_zoom_fit_->setShortcut(QKeySequence(Qt::Key_F));
 	connect(action_view_zoom_fit_, SIGNAL(triggered(bool)),
 		this, SLOT(on_actionViewZoomFit_triggered(bool)));
 	zoom_fit_button_->setDefaultAction(action_view_zoom_fit_);
 	zoom_fit_button_->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 
+	/*
+	 * The entries below are actions of their own rather than the checkable
+	 * one above: a checkable entry would give the whole menu a check column
+	 * and push its icon out of line with the other row. The first entry
+	 * hands over to the checkable action.
+	 */
+	Shortcuts::get().bind_action("view.zoom_fit", "view", action_zoom_fit_menu_,
+		QKeySequence(Qt::Key_F));
+	connect(action_zoom_fit_menu_, SIGNAL(triggered()),
+		action_view_zoom_fit_, SLOT(trigger()));
+	menu_fit_text_ = install_menu_row(menu_zoom_fit_, action_zoom_fit_menu_,
+		QIcon(":/icons/zoom-fit-best.png"), QStringLiteral("F"));
+
+	Shortcuts::get().bind_action("view.zoom_waveform", "view",
+		action_zoom_waveform_menu_, QKeySequence(Qt::SHIFT | Qt::Key_F));
+	connect(action_zoom_waveform_menu_, SIGNAL(triggered()),
+		this, SLOT(on_actionViewZoomWaveform_triggered()));
+	menu_waveform_text_ = install_menu_row(menu_zoom_fit_,
+		action_zoom_waveform_menu_,
+		QIcon(":/icons/zoom-fit-waveform.svg"), QStringLiteral("Shift+F"));
+
+	/*
+	 * The two ways of fitting share one button, the way the decoder results
+	 * share theirs. The button is a hover button, so the menu comes down on
+	 * its own once the pointer reaches it, and a second button would take
+	 * as much room for an option that is used far less often.
+	 */
+	zoom_fit_button_->setMenu(menu_zoom_fit_);
+	zoom_fit_button_->setPopupMode(QToolButton::MenuButtonPopup);
+
 	action_view_show_cursors_->setCheckable(true);
 	action_view_show_cursors_->setIcon(QIcon(":/icons/show-cursors.png"));
-	action_view_show_cursors_->setShortcut(QKeySequence(Qt::Key_C));
+	Shortcuts::get().bind_action("view.cursors", "view", action_view_show_cursors_,
+		QKeySequence(Qt::Key_C));
 	connect(action_view_show_cursors_, SIGNAL(triggered(bool)),
 		this, SLOT(on_actionViewShowCursors_triggered()));
 	show_cursors_->setDefaultAction(action_view_show_cursors_);
@@ -174,8 +251,17 @@ void StandardBar::retranslate_ui()
 {
 	action_view_zoom_in_->setText(tr("Zoom &In"));
 	action_view_zoom_out_->setText(tr("Zoom &Out"));
-	action_view_zoom_fit_->setText(tr("Zoom to &Fit"));
-	zoom_fit_button_->setText(tr("Zoom to &Fit"));
+	action_view_zoom_fit_->setText(tr("Zoom"));
+	/* A label has no mnemonics, and would show the ampersand as it is. */
+	if (menu_fit_text_)
+		menu_fit_text_->setText(tr("Zoom to &Fit").remove(QLatin1Char('&')));
+	if (menu_waveform_text_)
+		menu_waveform_text_->setText(
+			tr("Zoom to &Waveform").remove(QLatin1Char('&')));
+	/* The menu draws its own row, so these two actions show no text of
+	 * their own; the shortcuts page has only the text to name them by. */
+	action_zoom_fit_menu_->setText(tr("Zoom to &Fit"));
+	action_zoom_waveform_menu_->setText(tr("Zoom to &Waveform"));
 	action_view_show_cursors_->setText(tr("Show &Cursors"));
 	show_cursors_->setText(tr("Show Cursors"));
 	action_sdm_last_->setText(tr("Display last segment only"));
@@ -266,6 +352,11 @@ void StandardBar::on_actionViewZoomOut_triggered()
 void StandardBar::on_actionViewZoomFit_triggered(bool checked)
 {
 	view_->zoom_fit(checked);
+}
+
+void StandardBar::on_actionViewZoomWaveform_triggered()
+{
+	view_->zoom_waveform_fit();
 }
 
 void StandardBar::on_actionViewShowCursors_triggered()

@@ -99,6 +99,12 @@ private:
 	void drag_by(const QPoint &delta);
 
 	/**
+	 * Drag the background vertically only.
+	 * @param delta the drag offset in pixels.
+	 */
+	void drag_by_vertical(const QPoint &delta);
+
+	/**
 	 * Sets this item into the un-dragged state.
 	 */
 	void drag_release();
