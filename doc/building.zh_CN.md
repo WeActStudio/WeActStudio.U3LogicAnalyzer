@@ -48,7 +48,57 @@ pacman -S --needed --noconfirm \
 sudo ./install_udev_rules.sh    # 免 root 打开设备（只需一次）
 ```
 
-apt 装的是 `qt6-base-dev` / `qt6-base-dev-tools` / `qt6-svg-dev` / `qt6-tools-dev` / `qt6-l10n-tools`（`--qt5` 时换成 `qtbase5-dev` 那一套），以及 glibmm、libusb、hidapi、libzip、boost 的开发包。用系统 Qt，不编静态版。
+apt 装的是 `qt6-base-dev` / `qt6-base-dev-tools` / `qt6-svg-dev` / `qt6-tools-dev` / `qt6-l10n-tools`（`--qt5` 时换成 `qtbase5-dev` 那一套），以及 glibmm、libusb、hidapi、libzip、boost 的开发包。默认使用系统 Qt。
+
+### 静态 Qt（可选）
+
+没有任何发行版提供静态 Qt，需要自行编译一次。四核机器上约十五分钟，安装到独立的前缀。之后用 `build.sh --static` 链接，可执行文件自带 QtCore/QtGui/QtWidgets/QtSvg，目标机器不需要安装任何 `libqt6*` 包。
+
+```bash
+sudo apt install build-essential cmake libx11-xcb-dev libxcb1-dev libxcb-cursor-dev \
+    libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev \
+    libxcb-render-util0-dev libxcb-render0-dev libxcb-shape0-dev libxcb-shm0-dev \
+    libxcb-sync-dev libxcb-util-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+    libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev \
+    libfreetype-dev libgl1-mesa-dev
+
+wget https://download.qt.io/official_releases/qt/6.10/6.10.2/submodules/qtbase-everywhere-src-6.10.2.tar.xz
+tar xf qtbase-everywhere-src-6.10.2.tar.xz && cd qtbase-everywhere-src-6.10.2
+./configure -static -release -opensource -confirm-license \
+    -prefix "$HOME/qt6-static" -nomake examples -nomake tests \
+    -qt-zlib -qt-pcre -qt-libpng -qt-libjpeg -qt-harfbuzz -qt-doubleconversion -qt-sqlite \
+    -system-freetype -fontconfig \
+    -no-icu -no-cups -no-dbus -no-glib -no-openssl -no-feature-vulkan \
+    -no-eglfs -no-linuxfb -no-kms -xcb
+cmake --build . --parallel && cmake --install .
+
+# QtSvg 是独立模块，要针对已安装的树单独编译。
+wget https://download.qt.io/official_releases/qt/6.10/6.10.2/submodules/qtsvg-everywhere-src-6.10.2.tar.xz
+tar xf qtsvg-everywhere-src-6.10.2.tar.xz
+mkdir qtsvg-build && cd qtsvg-build
+"$HOME/qt6-static/bin/qt-configure-module" ../qtsvg-everywhere-src-6.10.2
+cmake --build . --parallel && cmake --install .
+```
+
+随后带上前缀编译打包：
+
+```bash
+PV_QT_PREFIX=$HOME/qt6-static ./build.sh --static --package
+PV_QT_PREFIX=$HOME/qt6-static ./package_installer.sh --static --qt6
+```
+
+产物上的变化：
+
+- `ldd U3LogicAnalyzer | grep libQt` 无输出。剩下的动态依赖是 glib、glibmm、sigc++、boost、libusb、hidapi、libzip、Python、X11/xcb 与 glibc，均不来自 Qt，任何桌面发行版都自带。
+- 包内可执行文件旁会多出一个 `qt.conf`。静态 Qt 按编译时指定的前缀查找翻译目录，而那是构建机上的路径；该文件把它指向包内的 `share/qt6/translations`。
+- deb 不再依赖 `libqt6widgets6` / `libqt6svg6` / `libqt6dbus6`。
+
+有两个配置项必须按上面的写法，都是踩过的坑：
+
+- 必须用 `-system-freetype -fontconfig`。若使用内置 FreeType（`-qt-freetype`），Qt 会关闭 Fontconfig，一个字体都找不到，界面上的文字全部消失。
+- `-no-glib` 防止 Qt 在进程内引入第二份 glib；本程序通过 glibmm 使用系统 glib。
+
+libsigrok / libsigrokcxx / libsigrokdecode 三个库仍然是共享库，照旧随包分发；要静态化必须改它们的 `add_library(... SHARED)`。
 
 ## macOS
 
@@ -83,6 +133,7 @@ Homebrew 会安装 `cmake`、`ninja`、`pkg-config`、`glib`、`glibmm@2.66`、`
 ./build.sh --qt5           # 用 Qt 5 编译
 ./build.sh --clean         # 全量重编
 ./build.sh --package       # 编译 + 打包到 dist/U3LogicAnalyzer/
+./build.sh --static        # 静态链接 Qt（Linux，需设置 PV_QT_PREFIX）
 ./build.sh --prefix <dir>  # 指定 install 前缀（默认 ./install）
 ```
 

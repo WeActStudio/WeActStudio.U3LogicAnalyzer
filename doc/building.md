@@ -54,7 +54,68 @@ sudo ./install_udev_rules.sh    # open the device without root (once)
 
 apt installs `qt6-base-dev` / `qt6-base-dev-tools` / `qt6-svg-dev` / `qt6-tools-dev` /
 `qt6-l10n-tools` (`qtbase5-dev` and friends with `--qt5`), together with the development packages
-of glibmm, libusb, hidapi, libzip and boost. The system Qt is used; no static build here.
+of glibmm, libusb, hidapi, libzip and boost. The system Qt is used by default.
+
+### Static Qt (optional)
+
+No distribution ships a static Qt, so one has to be built once. On four cores that takes about
+fifteen minutes and installs into a prefix of its own. `build.sh --static` then links the
+application against it: the binary carries QtCore/QtGui/QtWidgets/QtSvg and the target machine
+needs no `libqt6*` packages at all.
+
+```bash
+sudo apt install build-essential cmake libx11-xcb-dev libxcb1-dev libxcb-cursor-dev \
+    libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev \
+    libxcb-render-util0-dev libxcb-render0-dev libxcb-shape0-dev libxcb-shm0-dev \
+    libxcb-sync-dev libxcb-util-dev libxcb-xfixes0-dev libxcb-xinerama0-dev \
+    libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev \
+    libfreetype-dev libgl1-mesa-dev
+
+wget https://download.qt.io/official_releases/qt/6.10/6.10.2/submodules/qtbase-everywhere-src-6.10.2.tar.xz
+tar xf qtbase-everywhere-src-6.10.2.tar.xz && cd qtbase-everywhere-src-6.10.2
+./configure -static -release -opensource -confirm-license \
+    -prefix "$HOME/qt6-static" -nomake examples -nomake tests \
+    -qt-zlib -qt-pcre -qt-libpng -qt-libjpeg -qt-harfbuzz -qt-doubleconversion -qt-sqlite \
+    -system-freetype -fontconfig \
+    -no-icu -no-cups -no-dbus -no-glib -no-openssl -no-feature-vulkan \
+    -no-eglfs -no-linuxfb -no-kms -xcb
+cmake --build . --parallel && cmake --install .
+
+# QtSvg is a separate module and has to be built against the installed tree.
+wget https://download.qt.io/official_releases/qt/6.10/6.10.2/submodules/qtsvg-everywhere-src-6.10.2.tar.xz
+tar xf qtsvg-everywhere-src-6.10.2.tar.xz
+mkdir qtsvg-build && cd qtsvg-build
+"$HOME/qt6-static/bin/qt-configure-module" ../qtsvg-everywhere-src-6.10.2
+cmake --build . --parallel && cmake --install .
+```
+
+Then build and package with the prefix named:
+
+```bash
+PV_QT_PREFIX=$HOME/qt6-static ./build.sh --static --package
+PV_QT_PREFIX=$HOME/qt6-static ./package_installer.sh --static --qt6
+```
+
+What changes in the result:
+
+- `ldd U3LogicAnalyzer | grep libQt` prints nothing. The remaining dynamic dependencies are glib,
+  glibmm, sigc++, boost, libusb, hidapi, libzip, Python, X11/xcb and glibc; none of them come from
+  Qt, and all of them are present on any desktop distribution.
+- The package gets a `qt.conf` next to the executable. A static Qt resolves its catalogues against
+  the prefix it was configured with, which is the build machine's path; the file points it at
+  `share/qt6/translations` inside the package instead.
+- The deb no longer depends on `libqt6widgets6` / `libqt6svg6` / `libqt6dbus6`.
+
+Two configuration details matter, and both were paid for once already:
+
+- `-system-freetype -fontconfig` is required. With the bundled FreeType (`-qt-freetype`) Qt turns
+  Fontconfig off, finds no fonts at all, and every glyph in the interface disappears.
+- `-no-glib` keeps Qt from pulling a second copy of glib into the process; the application uses
+  the system glib through glibmm.
+
+The `.so` files of libsigrok/libsigrokcxx/libsigrokdecode are still shared libraries and travel in
+the package as before; making them static would mean changing their `add_library(... SHARED)`
+calls.
 
 ## macOS
 
@@ -97,6 +158,7 @@ accordingly.
 ./build.sh --qt5           # build against Qt 5
 ./build.sh --clean         # throw the build directory away first
 ./build.sh --package       # build and fill dist/U3LogicAnalyzer/
+./build.sh --static        # link Qt statically (Linux, needs PV_QT_PREFIX)
 ./build.sh --prefix <dir>  # install prefix (default: ./install)
 ```
 

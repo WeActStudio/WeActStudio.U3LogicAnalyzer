@@ -7,6 +7,8 @@
 #   ./build.sh --qt5        # Build against Qt 5
 #   ./build.sh --package    # Build + create dist/U3LogicAnalyzer/ package
 #   ./build.sh --clean      # Clean build
+#   ./build.sh --static     # Link Qt statically (Linux: PV_QT_PREFIX must
+#                           # point at a Qt built with -static, see doc/building.md)
 #   ./build.sh --debug      # Debug build with symbols, in build_cmake_debug/
 #                           # (slower, not packageable: use it under gdb)
 # ============================================================================
@@ -27,15 +29,19 @@ IS_WINDOWS=0
 IS_MACOS=0
 
 # Qt version: 6 (default) or 5. Scanned before the platform detection,
-# which needs it to locate the Qt installation.
+# which needs it to locate the Qt installation. --static is picked up here
+# for the same reason.
 QT_MAJOR=6
+STATIC_QT=0
 for arg in "$@"; do
     case "$arg" in
         --qt5) QT_MAJOR=5 ;;
         --qt6) QT_MAJOR=6 ;;
+        --static) STATIC_QT=1 ;;
     esac
 done
-# Set per platform below; empty on Linux, where Qt comes from the system.
+# Set per platform below; on Linux only through PV_QT_PREFIX, since Qt comes
+# from the system otherwise.
 QT_PREFIX=""
 # Homebrew splits Qt 6 into modules, and the meta formula "qt" also pulls
 # qtwebengine. qtbase is where the CMake package files live.
@@ -153,10 +159,80 @@ elif [[ "$OSTYPE" == "darwin"* ]]; then
             exit 1
         fi
     fi
+else
+    # Linux: the distribution Qt is used unless a prefix is named. A static Qt
+    # can only come from PV_QT_PREFIX, since no package manager ships one.
+    if [ -n "${PV_QT_PREFIX:-}" ]; then
+        QT_PREFIX="$PV_QT_PREFIX"
+    fi
+
+    if [ $STATIC_QT -eq 1 ]; then
+        if [ -z "$QT_PREFIX" ]; then
+            echo "[error] --static needs PV_QT_PREFIX pointing at a Qt built with -static"
+            echo "        See doc/building.md for the configure line."
+            exit 1
+        fi
+        if [ ! -f "$QT_PREFIX/lib/libQt6Core.a" ]; then
+            echo "[error] $QT_PREFIX/lib/libQt6Core.a not found: that is not a static Qt"
+            exit 1
+        fi
+        QT_CMAKE_EXTRA="$QT_CMAKE_EXTRA -DCMAKE_PREFIX_PATH=$QT_PREFIX"
+
+        # A static Qt prefix carries no LinguistTools package (Qt does not
+        # build qttools there), but the pulseview project asks for it. Only
+        # the lrelease tool is taken from the distribution build, which leaves
+        # the link alone; the path has to be named on the command line because
+        # Qt6Config looks beside its own prefix before anything else.
+        linguist_dir=""
+        for cand in "$QT_PREFIX/lib/cmake/Qt6LinguistTools" \
+                    "/usr/lib/$(gcc -dumpmachine)/cmake/Qt6LinguistTools" \
+                    "/usr/lib64/cmake/Qt6LinguistTools" \
+                    "/usr/lib/cmake/Qt6LinguistTools"; do
+            if [ -d "$cand" ]; then
+                linguist_dir="$cand"
+                break
+            fi
+        done
+        if [ -z "$linguist_dir" ]; then
+            linguist_dir="$(find /usr -maxdepth 6 -type d -name Qt6LinguistTools 2>/dev/null | head -1)"
+        fi
+        if [ -n "$linguist_dir" ]; then
+            QT_CMAKE_EXTRA="$QT_CMAKE_EXTRA -DQt6LinguistTools_DIR=$linguist_dir"
+        else
+            echo "[warn] No Qt6LinguistTools found: lrelease will be skipped and"
+            echo "       the interface falls back to English unless l10n/*.qm exist."
+        fi
+
+        # lrelease usually sits outside PATH on Linux.
+        if ! command -v lrelease >/dev/null 2>&1; then
+            for cand in "/usr/lib/qt${QT_MAJOR}/bin" \
+                        "/usr/lib/$(gcc -dumpmachine)/qt${QT_MAJOR}/bin" \
+                        "$QT_PREFIX/bin"; do
+                if [ -x "$cand/lrelease" ]; then
+                    export PATH="$cand:$PATH"
+                    break
+                fi
+            done
+        fi
+    elif [ -n "$QT_PREFIX" ]; then
+        QT_CMAKE_EXTRA="$QT_CMAKE_EXTRA -DCMAKE_PREFIX_PATH=$QT_PREFIX"
+    fi
+fi
+
+# --static only means something where Qt is normally taken from the system.
+# Windows already links the static Qt, and a macOS .app has to keep the
+# frameworks dynamic to stay relocatable.
+if [ $STATIC_QT -eq 1 ]; then
+    if [ $IS_MACOS -eq 1 ]; then
+        echo "[warn] --static is ignored on macOS: the bundle ships dynamic frameworks" >&2
+        STATIC_QT=0
+    elif [ $IS_WINDOWS -eq 1 ]; then
+        echo "  (Windows links the static Qt in /mingw64 by default)"
+        STATIC_QT=0
+    fi
 fi
 
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-
 # CMake falls back to this file when the tree carries no .git, which is what a
 # source archive hands over. It has to be refreshed on every build, or the
 # version keeps naming the commit that was current when it was first written.
@@ -170,6 +246,7 @@ while [ $# -gt 0 ]; do
         --clean) CLEAN=1 ;;
         --package) PACKAGE=1 ;;
         --debug) DEBUG=1 ;;
+        --static) STATIC_QT=1 ;;
         --qt5|--qt6) ;;   # already picked up above
         --prefix)
             if [ $# -lt 2 ]; then
@@ -230,7 +307,7 @@ echo "============================================"
 echo "Source:  $SCRIPT_DIR"
 echo "Build:   $BUILD_DIR"
 echo "Install: $PREFIX"
-echo "Qt:      $QT_MAJOR${QT_PREFIX:+ ($QT_PREFIX)}"
+echo "Qt:      $QT_MAJOR${QT_PREFIX:+ ($QT_PREFIX)}$([ $STATIC_QT -eq 1 ] && echo ', static')"
 echo "Type:    $BUILD_TYPE"
 [ $PACKAGE -eq 1 ] && echo "Package: $DIST_DIR"
 echo ""
@@ -1311,6 +1388,16 @@ EOF
             done
         fi
 
+        # A static Qt bakes $PREFIX/translations into the binary, which is the
+        # build machine's path and means nothing on the target. qt.conf points
+        # it at the copy that travels with the package instead.
+        rm -f "$DIST_DIR/qt.conf"
+        if [ $STATIC_QT -eq 1 ]; then
+            printf '[Paths]\nTranslations=share/qt%s/translations\n' "$QT_MAJOR" \
+                > "$DIST_DIR/qt.conf"
+            echo "  qt.conf (translation path for the static Qt)"
+        fi
+
         echo "  Application icon + desktop launcher..."
         ICON_SRC="$SCRIPT_DIR/pulseview/icons/pulseview.png"
         ICON_SVG_SRC="$SCRIPT_DIR/pulseview/icons/pulseview.svg"
@@ -1391,7 +1478,11 @@ EOF
 
         echo ""
         echo "To distribute: copy dist/U3LogicAnalyzer/."
-        echo "To run: ./U3LogicAnalyzer (Qt${QT_MAJOR} and other system libraries must be installed)."
+        if [ $STATIC_QT -eq 1 ]; then
+            echo "To run: ./U3LogicAnalyzer (Qt is linked in; the sigrok libraries ship with it)."
+        else
+            echo "To run: ./U3LogicAnalyzer (Qt${QT_MAJOR} and other system libraries must be installed)."
+        fi
     fi
 
     echo ""

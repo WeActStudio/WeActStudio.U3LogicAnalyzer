@@ -20,6 +20,8 @@
 # Usage:
 #   ./package_installer.sh               # Build + package + create installer
 #   ./package_installer.sh --qt5         # Same, built against Qt 5
+#   ./package_installer.sh --static      # Link Qt statically (Linux; needs
+#                                        # PV_QT_PREFIX, see doc/building.md)
 #   ./package_installer.sh --skip-build  # Skip the build, package existing dist/
 # ============================================================================
 set -e
@@ -34,10 +36,12 @@ CLEAN=1
 # Qt version: 6 (default) or 5. It decides which build.sh runs and, on
 # Linux, which Qt libraries the deb has to depend on.
 QT_MAJOR=6
+STATIC_QT=0
 for arg in "$@"; do
     case "$arg" in
         --qt5) QT_MAJOR=5 ;;
         --qt6) QT_MAJOR=6 ;;
+        --static) STATIC_QT=1 ;;
     esac
 done
 
@@ -56,6 +60,7 @@ for arg in "$@"; do
         --skip-build) SKIP_BUILD=1 ;;
         --clean) CLEAN=1 ;;
         --no-clean) CLEAN=0 ;;
+        --static) ;;   # already picked up above
         --qt5|--qt6) ;;   # already picked up above
         *) echo "[error] unknown option: $arg" >&2; exit 1 ;;
     esac
@@ -75,9 +80,12 @@ fi
 
 # --- Build + package ---
 if [ $SKIP_BUILD -eq 0 ]; then
-    echo ">>> Step 1/3: build and package... (Qt ${QT_MAJOR})"
+    echo ">>> Step 1/3: build and package... (Qt ${QT_MAJOR}$([ $STATIC_QT -eq 1 ] && echo ', static'))"
     BUILD_ARGS=(--package "--qt${QT_MAJOR}")
     [ $CLEAN -eq 1 ] && BUILD_ARGS+=(--clean)
+    if [ $STATIC_QT -eq 1 ]; then
+        BUILD_ARGS+=(--static)
+    fi
     bash "${SCRIPT_DIR}/build.sh" "${BUILD_ARGS[@]}"
 else
     # The existing dist/ was built against some Qt: read it back from the
@@ -92,6 +100,17 @@ else
         fi
     fi
     echo ">>> Qt: ${QT_MAJOR} (from the existing build)"
+
+    # Same for the linkage: the cache does not record it, so ask the binary.
+    if [ $IS_WINDOWS -eq 0 ] && [ $IS_MACOS -eq 0 ] && \
+       [ -f "${DIST_DIR}/U3LogicAnalyzer" ] && command -v ldd >/dev/null 2>&1; then
+        if ldd "${DIST_DIR}/U3LogicAnalyzer" 2>/dev/null | grep -q 'libQt'; then
+            STATIC_QT=0
+        else
+            STATIC_QT=1
+        fi
+        echo ">>> Qt linkage: $([ $STATIC_QT -eq 1 ] && echo static || echo shared) (from the binary)"
+    fi
 
     if [ $IS_WINDOWS -eq 1 ]; then
         [ -f "${DIST_DIR}/U3LogicAnalyzer.exe" ] || {
@@ -404,8 +423,14 @@ DEB="${STAGE}.deb"
 
 # The binary links QtWidgets/QtSvg/QtDBus; the runtime packages carry the
 # same major version number as the Qt they belong to (libqt5widgets5,
-# libqt6widgets6, ...).
-QT_DEPS="libqt${QT_MAJOR}widgets${QT_MAJOR}, libqt${QT_MAJOR}svg${QT_MAJOR}, libqt${QT_MAJOR}dbus${QT_MAJOR}"
+# libqt6widgets6, ...). A static build carries Qt itself and needs none of
+# them - claiming otherwise would pull 50 MB of unused libraries onto the
+# target.
+if [ $STATIC_QT -eq 1 ]; then
+    QT_DEPS=""
+else
+    QT_DEPS="libqt${QT_MAJOR}widgets${QT_MAJOR}, libqt${QT_MAJOR}svg${QT_MAJOR}, libqt${QT_MAJOR}dbus${QT_MAJOR}"
+fi
 
 # --- Icon theme tree -------------------------------------------------------
 # The shipped PNG is 200x200, which matches no hicolor directory: app
@@ -637,7 +662,7 @@ Installed-Size: ${INSTALLED_KB}
 Maintainer: WeAct Studio
 Homepage: https://github.com/WeActStudio
 License: GPL-3+
-Depends: ${QT_DEPS}, python3, libglib2.0-0, libusb-1.0-0, libzip4 | libzip2
+Depends: ${QT_DEPS:+${QT_DEPS}, }python3, libglib2.0-0, libusb-1.0-0, libzip4 | libzip2
 Description: CH32H417 Logic Analyzer (WeAct Studio)
  PulseView based acquisition software for the WeAct Studio
  CH32H417 logic analyzer. Installed to /opt/U3LogicAnalyzer.
@@ -754,6 +779,18 @@ if [ -n "${TOOL}" ] && [ -f "${DIST_DIR}/U3LogicAnalyzer" ]; then
              "${APPDIR}/usr/share/sigrok-firmware"
 
     cp "${DIST_DIR}/U3LogicAnalyzer" "${APPDIR}/usr/bin/"
+
+    # A static Qt looks its catalogues up under the prefix it was built with,
+    # which is the build machine's path. Inside the AppDir the executable sits
+    # one level below usr, so the prefix steps up once to reach the copy
+    # packed here.
+    if [ $STATIC_QT -eq 1 ]; then
+        printf '[Paths]\nPrefix=..\nTranslations=share/qt%s/translations\n' "$QT_MAJOR" \
+            > "${APPDIR}/usr/bin/qt.conf"
+        mkdir -p "${APPDIR}/usr/share/qt${QT_MAJOR}/translations"
+        cp "${DIST_DIR}"/share/qt${QT_MAJOR}/translations/*.qm \
+            "${APPDIR}/usr/share/qt${QT_MAJOR}/translations/" 2>/dev/null || true
+    fi
     # The command line tool the agent drives; it looks for its libraries in
     # ../lib, which is where the AppImage keeps them.
     if [ -f "${DIST_DIR}/u3logicanalyzer-cli" ]; then
