@@ -1121,6 +1121,81 @@ err:
 }
 
 /**
+ * Ask the loaded decoders to pick their texts for a language.
+ *
+ * A decoder that carries more than one language offers a set_language()
+ * function in its module and picks the text there; a decoder that does not is
+ * left as it is. The short description is stored in this struct as a copy, so
+ * it has to be read again afterwards. The documentation is not copied - every
+ * srd_decoder_doc_get() reads the module docstring - so it follows the
+ * set_language() call on its own.
+ *
+ * @param language Language tag such as "zh_CN"; NULL means the original text.
+ *
+ * @return SRD_OK upon success, a negative error code otherwise.
+ *
+ * @since 0.6.0
+ */
+SRD_API int srd_decoder_relabel(const char *language)
+{
+	GSList *l;
+	PyGILState_STATE gstate;
+	PyObject *lang, *func, *result;
+	char *desc;
+	char *longname;
+
+	if (!srd_check_init())
+		return SRD_ERR;
+
+	gstate = PyGILState_Ensure();
+	lang = PyUnicode_FromString(language ? language : "en");
+
+	for (l = pd_list; l; l = l->next) {
+		struct srd_decoder *d = (struct srd_decoder *)l->data;
+
+		if (!d->py_mod)
+			continue;
+
+		func = PyObject_GetAttrString(d->py_mod, "set_language");
+		if (!func) {
+			/* Most decoders only carry one language; the lookup raising is
+			 * the normal case, but the error has to be cleared or the next
+			 * Python call runs into it. */
+			PyErr_Clear();
+		} else {
+			if (PyCallable_Check(func)) {
+				result = PyObject_CallFunctionObjArgs(func, lang, NULL);
+				if (!result)
+					srd_exception_catch("Failed to set the decoder language");
+				Py_XDECREF(result);
+			}
+			Py_DECREF(func);
+		}
+
+		/* Read into a temporary: a decoder that lost its 'desc' must keep
+		 * the one it had rather than end up with a NULL in the struct. */
+		desc = NULL;
+		if (py_attr_as_str(d->py_dec, "desc", &desc) == SRD_OK) {
+			g_free(d->desc);
+			d->desc = desc;
+		}
+
+		/* The list shows this one next to the decoder, so it has to follow
+		 * the language as well. */
+		longname = NULL;
+		if (py_attr_as_str(d->py_dec, "longname", &longname) == SRD_OK) {
+			g_free(d->longname);
+			d->longname = longname;
+		}
+	}
+
+	Py_XDECREF(lang);
+	PyGILState_Release(gstate);
+
+	return SRD_OK;
+}
+
+/**
  * Unload the specified protocol decoder.
  *
  * @param dec The struct srd_decoder to be unloaded.

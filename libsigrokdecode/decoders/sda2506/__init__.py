@@ -17,8 +17,64 @@
 ## along with this program; if not, see <http://www.gnu.org/licenses/>.
 ##
 
-'''
+import os
+
+_TEXTS = {
+    'en': {
+        'desc': 'Serial nonvolatile 1-Kbit EEPROM.',
+        'longname': 'Siemens SDA 2506-5',
+        'doc': '''
 Decoder for Siemens EEPROM SDA 2506-5.
-'''
+''',
+    },
+    'zh_CN': {
+        'desc': '串行非易失 1 Kbit EEPROM。',
+        'doc': '''
+Siemens EEPROM SDA 2506-5 的解码器。
+''',
+    },
+    'de_DE': {
+        'desc': 'Serielles nichtflüchtiges 1-Kbit-EEPROM.',
+        'doc': '''
+Decoder für das EEPROM SDA 2506-5 von Siemens.
+''',
+    },
+    'ru_RU': {
+        'desc': 'Последовательное энергонезависимое EEPROM на 1 Кбит.',
+        'doc': '''
+Декодер EEPROM SDA 2506-5 компании Siemens.
+''',
+    },
+    'es_MX': {
+        'desc': 'EEPROM serie no volátil de 1 Kbit.',
+        'doc': '''
+Decodificador de la EEPROM SDA 2506-5 de Siemens.
+''',
+    },
+}
 
 from .pd import Decoder
+
+
+def set_language(language=None):
+    """Pick the texts for a language tag such as "zh_CN".
+
+    Any number of languages can be in _TEXTS; a tag that is not there falls
+    back to its base language and then to English, so a decoder translated
+    into some languages only is never left blank.
+    """
+    tag = (language or 'en').replace('-', '_')
+
+    texts = _TEXTS.get(tag)
+    if texts is None:
+        base = tag.split('_')[0]
+        texts = next((v for k, v in _TEXTS.items()
+                      if k.split('_')[0] == base), None)
+    texts = texts or _TEXTS['en']
+
+    globals()['__doc__'] = texts['doc']
+    Decoder.desc = texts['desc']
+    Decoder.longname = texts.get('longname') or _TEXTS['en']['longname']
+
+
+set_language(os.environ.get('U3_UI_LANG'))

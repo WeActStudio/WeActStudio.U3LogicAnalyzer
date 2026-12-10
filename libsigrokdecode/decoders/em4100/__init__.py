@@ -17,8 +17,64 @@
 ## along with this program; if not, see <http://www.gnu.org/licenses/>.
 ##
 
-'''
+import os
+
+_TEXTS = {
+    'en': {
+        'desc': 'EM4100 100-150kHz RFID protocol.',
+        'longname': 'RFID EM4100',
+        'doc': '''
 EM4100 is a biphase/manchester/PSK based 100-150kHz RFID protocol.
-'''
+''',
+    },
+    'zh_CN': {
+        'desc': 'EM4100 100–150 kHz RFID 协议。',
+        'doc': '''
+EM4100 是一种基于双相／曼彻斯特／PSK 编码的 100–150 kHz RFID 协议。
+''',
+    },
+    'de_DE': {
+        'desc': 'EM4100-RFID-Protokoll für 100–150 kHz.',
+        'doc': '''
+EM4100 ist ein RFID-Protokoll für 100–150 kHz auf Basis von Biphase-, Manchester- oder PSK-Kodierung.
+''',
+    },
+    'ru_RU': {
+        'desc': 'Протокол RFID EM4100, 100–150 кГц.',
+        'doc': '''
+EM4100 — протокол RFID диапазона 100–150 кГц на основе двухфазного, манчестерского или PSK-кодирования.
+''',
+    },
+    'es_MX': {
+        'desc': 'Protocolo RFID EM4100 de 100–150 kHz.',
+        'doc': '''
+EM4100 es un protocolo RFID de 100–150 kHz basado en codificación bifásica, Manchester o PSK.
+''',
+    },
+}
 
 from .pd import Decoder
+
+
+def set_language(language=None):
+    """Pick the texts for a language tag such as "zh_CN".
+
+    Any number of languages can be in _TEXTS; a tag that is not there falls
+    back to its base language and then to English, so a decoder translated
+    into some languages only is never left blank.
+    """
+    tag = (language or 'en').replace('-', '_')
+
+    texts = _TEXTS.get(tag)
+    if texts is None:
+        base = tag.split('_')[0]
+        texts = next((v for k, v in _TEXTS.items()
+                      if k.split('_')[0] == base), None)
+    texts = texts or _TEXTS['en']
+
+    globals()['__doc__'] = texts['doc']
+    Decoder.desc = texts['desc']
+    Decoder.longname = texts.get('longname') or _TEXTS['en']['longname']
+
+
+set_language(os.environ.get('U3_UI_LANG'))

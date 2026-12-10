@@ -207,6 +207,13 @@ void Application::switch_language(const QString& language)
 				tr_path << ", Qt translations package is probably missing";
 	}
 
+	/* The protocol decoders carry their descriptions in every language they
+	 * have been translated to and pick one themselves; the ones this window
+	 * already holds are asked to pick again. Nothing is lost if the decoders
+	 * are not loaded yet - at start this runs before srd_decoder_load_all(),
+	 * which is what the U3_UI_LANG assignment in main() is for. */
+	srd_decoder_relabel(language.toUtf8().constData());
+
 	if (!topLevelWidgets().empty()) {
 		/* Re-translate every window that is already open, then repaint. */
 		for (QWidget *widget : topLevelWidgets()) {

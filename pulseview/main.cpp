@@ -47,6 +47,7 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QSettings>
+#include <QTimer>
 #include <QTextStream>
 
 #include "config.h"
@@ -490,6 +491,13 @@ int main(int argc, char *argv[])
 	settings.set_defaults_where_needed();
 	settings.apply_language();
 	settings.apply_theme();
+
+	/* A protocol decoder carries its own description, in as many languages as
+	 * it has been translated to, and picks one when its package is imported.
+	 * That happens further down, in srd_decoder_load_all(), so the choice has
+	 * to be in the environment by then. */
+	qputenv("U3_UI_LANG", settings.value(
+		pv::GlobalSettings::Key_General_Language).toString().toUtf8());
 
 	pv::logging.init();
 
