@@ -1576,6 +1576,17 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <source>All Decoders</source>
         <translation>Alle Dekoder</translation>
     </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="101"/>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="297"/>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="262"/>
+        <source>Right-click a decoder to add it here.</source>
+        <translation>Rechtsklick auf einen Decoder und „Zu Favoriten hinzufügen“ wählen.</translation>
+    </message>
 </context>
 <context>
     <name>pv::subwindows::decoder_selector::SubWindow</name>
@@ -1603,6 +1614,51 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="439"/>
         <source>Choose Decoder</source>
         <translation>Wähle Protokolldekoder</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="542"/>
+        <source>Add to Decoder Stack</source>
+        <translation>542</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="549"/>
+        <source>Add to Favorites</source>
+        <translation>549</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="549"/>
+        <source>Remove from Favorites</source>
+        <translation>549</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="555"/>
+        <source>Copy ID</source>
+        <translation>555</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="563"/>
+        <source>Expand All</source>
+        <translation>563</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="566"/>
+        <source>Collapse All</source>
+        <translation>566</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="559"/>
+        <source>Same as double-clicking the decoder.</source>
+        <translation>Entspricht einem Doppelklick auf den Decoder.</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="567"/>
+        <source>The decoder is then one click away in the Favorites group.</source>
+        <translation>Der Decoder steht danach oben in der Gruppe „Favoriten“.</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="574"/>
+        <source>Copies the decoder ID, for the -P option of the command line tools.</source>
+        <translation>Kopiert die Decoder-ID, etwa für die Option -P der Kommandozeilenwerkzeuge.</translation>
     </message>
 </context>
 <context>
@@ -1633,6 +1689,16 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <location filename="../pv/toolbars/mainbar.cpp" line="958"/>
         <source>Writing firmware</source>
         <translation>Firmware wird geschrieben</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Applying the filter</source>
+        <translation>Filter wird angewendet</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The stored capture is being filtered again</source>
+        <translation>Die gespeicherte Aufzeichnung wird erneut gefiltert</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
@@ -1816,6 +1882,10 @@ Installieren Sie die Anwendung erneut, um sie wiederherzustellen.</translation>
         <location filename="../pv/toolbars/mainbar.cpp" line="532"/>
         <source>Settings</source>
         <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>&amp;Shortcuts...</source>
+        <translation>&amp;Tastenkürzel...</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="533"/>
@@ -2728,6 +2798,18 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <translation>Kanalgröße</translation>
     </message>
     <message>
+        <source> samples</source>
+        <translation> Samples</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filter</translation>
+    </message>
+    <message>
+        <source>Pulses of this many samples or shorter are suppressed. Edges keep their position.</source>
+        <translation>Impulse mit höchstens dieser Anzahl Samples werden unterdrückt. Die Flankenpositionen bleiben erhalten.</translation>
+    </message>
+    <message>
         <location filename="../pv/views/trace/logicsignal.cpp" line="773"/>
         <source>Trigger</source>
         <translation>Trigger</translation>
@@ -3326,10 +3408,20 @@ until (condition)
         <translation>Hera&amp;uszoomen</translation>
     </message>
     <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
         <location filename="../pv/views/trace/standardbar.cpp" line="176"/>
         <location filename="../pv/views/trace/standardbar.cpp" line="177"/>
         <source>Zoom to &amp;Fit</source>
         <translation>&amp;Passend zoomen</translation>
+    </message>
+    <message>
+        <location filename="../pv/views/trace/standardbar.cpp" line="185"/>
+        <location filename="../pv/views/trace/standardbar.cpp" line="186"/>
+        <source>Zoom to &amp;Waveform</source>
+        <translation>Auf &amp;Wellenform zoomen</translation>
     </message>
     <message>
         <location filename="../pv/views/trace/standardbar.cpp" line="178"/>
@@ -3475,6 +3567,176 @@ until (condition)
         <location filename="../pv/widgets/importmenu.cpp" line="70"/>
         <source>Import %1...</source>
         <translation>%1 importieren...</translation>
+    </message>
+</context>
+<context>
+    <name>pv::dialogs::ShortcutsDialog</name>
+    <message>
+        <source>Double-click a key and press the combination that should replace it; the change takes effect after Save.</source>
+        <translation>Doppelklick auf eine Tastenkombination, dann die neue drücken; die Änderung wird nach „Speichern“ wirksam.</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Keyboard Shortcuts</source>
+        <translation>Tastenkürzel</translation>
+    </message>
+    <message>
+        <source>Function</source>
+        <translation>Funktion</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Taste</translation>
+    </message>
+    <message>
+        <source>Restore Defaults</source>
+        <translation>Standard wiederherstellen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>%1 is already taken by &quot;%2&quot;.</source>
+        <translation>%1 ist bereits durch &quot;%2&quot; belegt.</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <source>Capture</source>
+        <translation>Aufzeichnung</translation>
+    </message>
+    <message>
+        <source>Decode</source>
+        <translation>Dekodierung</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>Ansicht</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>Application</source>
+        <translation>Anwendung</translation>
+    </message>
+    <message>
+        <source>Start/stop acquisition</source>
+        <translation>Aufzeichnung starten/stoppen</translation>
+    </message>
+    <message>
+        <source>Sticky scrolling</source>
+        <translation>Ansicht folgt der Aufzeichnung</translation>
+    </message>
+    <message>
+        <source>Show sampling points</source>
+        <translation>Abtastpunkte anzeigen</translation>
+    </message>
+    <message>
+        <source>Show analog minor grid</source>
+        <translation>Feines Analograster anzeigen</translation>
+    </message>
+    <message>
+        <source>Colored background</source>
+        <translation>Farbiger Hintergrund</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Beenden</translation>
+    </message>
+</context>
+<context>
+    <name>pv::subwindows::decoder_selector::DecoderTags</name>
+    <message>
+        <source>Analog/digital</source>
+        <translation>Analog/Digital</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Automotive</source>
+        <translation>Automobil</translation>
+    </message>
+    <message>
+        <source>Clock/timing</source>
+        <translation>Takt/Timing</translation>
+    </message>
+    <message>
+        <source>Debug/trace</source>
+        <translation>Debug/Trace</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>Anzeige</translation>
+    </message>
+    <message>
+        <source>Embedded/industrial</source>
+        <translation>Embedded/Industrie</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>Kodierung</translation>
+    </message>
+    <message>
+        <source>IC</source>
+        <translation>IC</translation>
+    </message>
+    <message>
+        <source>IR</source>
+        <translation>IR</translation>
+    </message>
+    <message>
+        <source>Lighting</source>
+        <translation>Beleuchtung</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>Speicher</translation>
+    </message>
+    <message>
+        <source>Networking</source>
+        <translation>Netzwerk</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>PC</translation>
+    </message>
+    <message>
+        <source>RFID</source>
+        <translation>RFID</translation>
+    </message>
+    <message>
+        <source>Remote Control</source>
+        <translation>Fernbedienung</translation>
+    </message>
+    <message>
+        <source>Retro computing</source>
+        <translation>Retro-Computer</translation>
+    </message>
+    <message>
+        <source>Security/crypto</source>
+        <translation>Sicherheit/Krypto</translation>
+    </message>
+    <message>
+        <source>Sensor</source>
+        <translation>Sensor</translation>
+    </message>
+    <message>
+        <source>Util</source>
+        <translation>Werkzeuge</translation>
+    </message>
+    <message>
+        <source>Wireless/RF</source>
+        <translation>Funk/HF</translation>
     </message>
 </context>
 </TS>

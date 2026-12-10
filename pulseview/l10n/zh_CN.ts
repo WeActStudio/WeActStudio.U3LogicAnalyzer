@@ -954,28 +954,28 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/dialogs/settings.cpp" line="394"/>
         <location filename="../pv/mainwindow.cpp" line="3496"/>
         <source>Use colored trace &amp;background</source>
-        <translation>使用彩色通道背景 ( &amp;B )</translation>
+        <translation>使用彩色通道背景</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="398"/>
         <source>Constantly perform &amp;zoom-to-fit during acquisition</source>
-        <translation>采集数据过程中不断调整和缩放以适应窗口 ( &amp;Z )</translation>
+        <translation>采集数据过程中不断调整和缩放以适应窗口</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="402"/>
         <source>Perform a zoom-to-&amp;fit when acquisition stops</source>
-        <translation>采集停止时执行调整和缩放以适应窗口 ( &amp;A )</translation>
+        <translation>采集停止时执行调整和缩放以适应窗口</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="406"/>
         <source>Show time zero at the &amp;trigger</source>
-        <translation>在触发器处显示时间零点 ( &amp;T )</translation>
+        <translation>在触发器处显示时间零点</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="410"/>
         <location filename="../pv/mainwindow.cpp" line="3506"/>
         <source>Always keep &amp;newest samples at the right edge during capture</source>
-        <translation>采集过程中始终跟踪右侧最新数据 ( &amp;N )</translation>
+        <translation>采集过程中始终跟踪右侧最新数据</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="414"/>
@@ -986,12 +986,12 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/dialogs/settings.cpp" line="418"/>
         <location filename="../pv/mainwindow.cpp" line="3516"/>
         <source>Show data &amp;sampling points</source>
-        <translation>显示数据采样点 ( &amp;S )</translation>
+        <translation>显示数据采样点</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="422"/>
         <source>Fill &amp;high areas of logic signals</source>
-        <translation>填充逻辑信号高电平的区域 ( &amp;H )</translation>
+        <translation>填充逻辑信号高电平的区域</translation>
     </message>
     <message>
         <location filename="../pv/dialogs/settings.cpp" line="429"/>
@@ -1576,6 +1576,17 @@ Please check the device connection and firmware file.</source>
         <source>All Decoders</source>
         <translation>所有解码器</translation>
     </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="101"/>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="297"/>
+        <source>Favorites</source>
+        <translation>收藏</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/model.cpp" line="262"/>
+        <source>Right-click a decoder to add it here.</source>
+        <translation>在任一解码器上点右键，选择「加入收藏」即可添加。</translation>
+    </message>
 </context>
 <context>
     <name>pv::subwindows::decoder_selector::SubWindow</name>
@@ -1603,6 +1614,51 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="439"/>
         <source>Choose Decoder</source>
         <translation>选择解码器</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="542"/>
+        <source>Add to Decoder Stack</source>
+        <translation>添加到解码器栈</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="549"/>
+        <source>Add to Favorites</source>
+        <translation>加入收藏</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="549"/>
+        <source>Remove from Favorites</source>
+        <translation>取消收藏</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="555"/>
+        <source>Copy ID</source>
+        <translation>复制 ID</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="563"/>
+        <source>Expand All</source>
+        <translation>展开全部</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="566"/>
+        <source>Collapse All</source>
+        <translation>折叠全部</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="559"/>
+        <source>Same as double-clicking the decoder.</source>
+        <translation>与该条目上双击等效。</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="567"/>
+        <source>The decoder is then one click away in the Favorites group.</source>
+        <translation>加入后可从顶部的「收藏」分组直接打开。</translation>
+    </message>
+    <message>
+        <location filename="../pv/subwindows/decoder_selector/subwindow.cpp" line="574"/>
+        <source>Copies the decoder ID, for the -P option of the command line tools.</source>
+        <translation>将解码器 ID 复制到剪贴板，可用于命令行工具的 -P 参数。</translation>
     </message>
 </context>
 <context>
@@ -1653,6 +1709,16 @@ Please check the device connection and firmware file.</source>
         <translation>正在写入固件</translation>
     </message>
     <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Applying the filter</source>
+        <translation>正在应用滤波</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The stored capture is being filtered again</source>
+        <translation>正在按新的滤波宽度重新处理已采集的数据</translation>
+    </message>
+    <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
         <source>Do not disconnect the USB connection</source>
         <translation>请勿断开 USB 连接</translation>
@@ -1681,6 +1747,10 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/toolbars/mainbar.cpp" line="532"/>
         <source>Settings</source>
         <translation>设置</translation>
+    </message>
+    <message>
+        <source>&amp;Shortcuts...</source>
+        <translation>快捷键(&amp;S)...</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="533"/>
@@ -2728,6 +2798,18 @@ Reinstall the application to restore it.</source>
         <translation>通道高度</translation>
     </message>
     <message>
+        <source> samples</source>
+        <translation> 个采样点</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>滤波</translation>
+    </message>
+    <message>
+        <source>Pulses of this many samples or shorter are suppressed. Edges keep their position.</source>
+        <translation>持续时间不超过该采样点数的脉冲将被抑制。边沿位置保持不变。</translation>
+    </message>
+    <message>
         <location filename="../pv/views/trace/logicsignal.cpp" line="773"/>
         <source>Trigger</source>
         <translation>触发</translation>
@@ -3326,10 +3408,20 @@ until (condition)
         <translation>缩小</translation>
     </message>
     <message>
+        <source>Zoom</source>
+        <translation>缩放</translation>
+    </message>
+    <message>
         <location filename="../pv/views/trace/standardbar.cpp" line="176"/>
         <location filename="../pv/views/trace/standardbar.cpp" line="177"/>
         <source>Zoom to &amp;Fit</source>
         <translation>适应窗口</translation>
+    </message>
+    <message>
+        <location filename="../pv/views/trace/standardbar.cpp" line="185"/>
+        <location filename="../pv/views/trace/standardbar.cpp" line="186"/>
+        <source>Zoom to &amp;Waveform</source>
+        <translation>按波形适应</translation>
     </message>
     <message>
         <location filename="../pv/views/trace/standardbar.cpp" line="178"/>
@@ -3475,6 +3567,176 @@ until (condition)
         <location filename="../pv/widgets/importmenu.cpp" line="70"/>
         <source>Import %1...</source>
         <translation>导入 %1...</translation>
+    </message>
+</context>
+<context>
+    <name>pv::dialogs::ShortcutsDialog</name>
+    <message>
+        <source>Double-click a key and press the combination that should replace it; the change takes effect after Save.</source>
+        <translation>双击要修改的快捷键，按下新的组合键；点「保存」后生效。</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Keyboard Shortcuts</source>
+        <translation>键盘快捷键</translation>
+    </message>
+    <message>
+        <source>Function</source>
+        <translation>功能</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>快捷键</translation>
+    </message>
+    <message>
+        <source>Restore Defaults</source>
+        <translation>恢复默认</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>%1 is already taken by &quot;%2&quot;.</source>
+        <translation>%1 已被「%2」占用。</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <source>Capture</source>
+        <translation>采集</translation>
+    </message>
+    <message>
+        <source>Decode</source>
+        <translation>解码</translation>
+    </message>
+    <message>
+        <source>View</source>
+        <translation>视图</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
+        <source>Application</source>
+        <translation>应用</translation>
+    </message>
+    <message>
+        <source>Start/stop acquisition</source>
+        <translation>开始/停止采集</translation>
+    </message>
+    <message>
+        <source>Sticky scrolling</source>
+        <translation>视图跟随滚动</translation>
+    </message>
+    <message>
+        <source>Show sampling points</source>
+        <translation>显示采样点</translation>
+    </message>
+    <message>
+        <source>Show analog minor grid</source>
+        <translation>显示模拟次要网格</translation>
+    </message>
+    <message>
+        <source>Colored background</source>
+        <translation>彩色背景</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>退出</translation>
+    </message>
+</context>
+<context>
+    <name>pv::subwindows::decoder_selector::DecoderTags</name>
+    <message>
+        <source>Analog/digital</source>
+        <translation>模拟/数字</translation>
+    </message>
+    <message>
+        <source>Audio</source>
+        <translation>音频</translation>
+    </message>
+    <message>
+        <source>Automotive</source>
+        <translation>汽车</translation>
+    </message>
+    <message>
+        <source>Clock/timing</source>
+        <translation>时钟/时序</translation>
+    </message>
+    <message>
+        <source>Debug/trace</source>
+        <translation>调试/跟踪</translation>
+    </message>
+    <message>
+        <source>Display</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <source>Embedded/industrial</source>
+        <translation>嵌入式/工业</translation>
+    </message>
+    <message>
+        <source>Encoding</source>
+        <translation>编码</translation>
+    </message>
+    <message>
+        <source>IC</source>
+        <translation>芯片</translation>
+    </message>
+    <message>
+        <source>IR</source>
+        <translation>红外</translation>
+    </message>
+    <message>
+        <source>Lighting</source>
+        <translation>照明</translation>
+    </message>
+    <message>
+        <source>Memory</source>
+        <translation>存储</translation>
+    </message>
+    <message>
+        <source>Networking</source>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>PC</source>
+        <translation>个人电脑</translation>
+    </message>
+    <message>
+        <source>RFID</source>
+        <translation>射频识别</translation>
+    </message>
+    <message>
+        <source>Remote Control</source>
+        <translation>遥控</translation>
+    </message>
+    <message>
+        <source>Retro computing</source>
+        <translation>复古计算</translation>
+    </message>
+    <message>
+        <source>Security/crypto</source>
+        <translation>安全/加密</translation>
+    </message>
+    <message>
+        <source>Sensor</source>
+        <translation>传感器</translation>
+    </message>
+    <message>
+        <source>Util</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <source>Wireless/RF</source>
+        <translation>无线/射频</translation>
     </message>
 </context>
 </TS>
