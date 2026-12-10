@@ -80,12 +80,30 @@ scan_devices
 
 ### 设备选项的写法
 
-`capture_data`、`capture_and_decode` 与 `set_device_options` 的 `config` 参数对应命令行的 `--config`：
+`capture_data`、`capture_and_decode` 与 `set_device_options` 接受 `device_options` 对象，推荐使用这种写法：
+
+```json
+{"driver": "wch-ch32h417", "samples": 1000000,
+ "device_options": {"samplerate": "4m", "logic_filter": "0,10,0", "filter_output": true}}
+```
+
+- 键名与 `show_driver_details` 列出的选项名一致。值可以是字符串、数值或布尔值，服务器按选项类型转换：布尔写成 `1` / `0`，数值按其原样下发。
+- 每个值是一个独立的 JSON 值，因此值里的逗号、冒号都是数据本身，不会被当作分隔符。通道滤波的逐通道写法 `"0,10,0"` 必须用这种形式传递。
+- 区间类型的选项写成 `"低-高"`，只写一个数值时服务器补成 `v-v`，因此 `"voltage_threshold": 1.2` 与 `"1.2-1.2"` 等价。下限大于上限会返回错误。
+- 错误信息会指明具体的键，例如 `device_options.voltage_threshold must be "low-high", got "abc"`。
+
+原有的 `config` 字符串参数保留，行为不变，对应命令行的 `--config`：
 
 - 多个选项之间用冒号分隔，例如 `samplerate=4m:voltage_threshold=1.2`。写成逗号同样可用，服务器会自行转换。
-- 区间类型的选项要求写成 `下限-上限`。`voltage_threshold` 属于此类，只写一个数值会被判为非法；服务器会把单个数值补成 `v-v`，因此 `voltage_threshold=1.2` 与 `1.2-1.2` 等价。
-- 该阈值是引脚上的电压，本机可设范围 0.60 V 至 1.50 V，超出时错误信息会给出实际范围。
+- 区间类型的选项要求写成 `下限-上限`。
+- 同一次调用里 `config` 与 `device_options` 只能给出一个，同时给出会直接报错，不会静默取其一。
+
+阈值相关说明：
+
+- `voltage_threshold` 是引脚上的电压，本机可设范围 0.60 V 至 1.50 V，超出时错误信息会给出实际范围。
+- 使用缓冲板时可改用 `buffer_threshold`，单位是缓冲板输入端的电压，范围 0.697 V 至 2.300 V，自动量化到最近一档。仅 V2（b5）设备提供该项，与 `voltage_threshold` 二选一。
 - 采样率必须是设备支持的档位，先用 `show_driver_details` 查看。CH32H417 为 4 MHz 至 200 MHz 共 25 档。
+
 
 ## 与上游的差异
 

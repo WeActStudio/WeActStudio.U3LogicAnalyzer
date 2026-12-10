@@ -33,8 +33,9 @@ sudo ./install_udev_rules.sh      # 免 root 打开设备（只需一次）
 | [使用说明](doc/usage.zh_CN.md) | 连接设备、设备选项、采集、看波形、协议解码、保存导出、多会话、固件升级、Agent 配置、常见问题。安装包内另带 PDF 版（[中文](doc/U3LogicAnalyzer-UsageGuide.zh_CN.pdf) / [English](doc/U3LogicAnalyzer-UsageGuide.pdf)），可从「帮助 → 使用说明」打开 |
 | [构建说明](doc/building.zh_CN.md) | 依赖安装、Windows / Linux / macOS 构建、运行、打包（含 dmg）、udev 规则、FX2 固件、添加驱动、构建问题 |
 | [MCP Server](doc/mcp-server.zh_CN.md) | AI 客户端配置、工具清单、典型流程、故障排查 |
+| [USB 协议](doc/protocol.zh_CN.md) | 设备的 USB 接口：端点与包格式、命令集、采样数据布局、采样率编码、阈值、触发与预触发、按键与指示灯、一次完整采集的时序。据此可独立实现上位机，无需阅读驱动源码 |
 
-English: [Usage](doc/usage.md) · [Building](doc/building.md)
+English: [Usage](doc/usage.md) · [Building](doc/building.md) · [USB Protocol](doc/protocol.md)
 
 ## 平台支持
 

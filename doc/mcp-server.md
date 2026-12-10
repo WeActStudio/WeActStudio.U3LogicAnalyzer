@@ -91,18 +91,40 @@ decoder can be applied later without capturing again.
 
 ### Device options
 
-The `config` argument of `capture_data`, `capture_and_decode` and `set_device_options` maps to the
-`--config` option of the command line:
+`capture_data`, `capture_and_decode` and `set_device_options` take a `device_options` object, which
+is the form to prefer:
+
+```json
+{"driver": "wch-ch32h417", "samples": 1000000,
+ "device_options": {"samplerate": "4m", "logic_filter": "0,10,0", "filter_output": true}}
+```
+
+- The keys are the option names `show_driver_details` reports. A value may be a string, a number or
+  a boolean; booleans are sent as `1` / `0` and numbers as written.
+- Each value is its own JSON value, so a comma or a colon inside one is data rather than a
+  separator. A per-channel filter width such as `"0,10,0"` has to be passed this way.
+- An option of a range type takes `"low-high"`. A bare number is widened to `v-v`, so
+  `"voltage_threshold": 1.2` means the same as `"1.2-1.2"`. A low above the high is an error.
+- Errors name the key, for example `device_options.voltage_threshold must be "low-high", got "abc"`.
+
+The older `config` string is kept with unchanged behaviour and maps to `--config`:
 
 - Separate options with `:`, for example `samplerate=4m:voltage_threshold=1.2`. A comma is accepted
   too; the server rewrites it.
-- An option of a range type takes `low-high`. `voltage_threshold` is one, and a bare number is
-  rejected; the server widens a single value into `v-v`, so `voltage_threshold=1.2` and `1.2-1.2`
-  are equivalent.
-- That threshold is the level on the pins. This board takes 0.60 V to 1.50 V, and the error message
-  states the range when a value falls outside it.
+- An option of a range type takes `low-high`.
+- `config` and `device_options` cannot be given in the same call; that is an error rather than one
+  of them silently winning.
+
+About the threshold:
+
+- `voltage_threshold` is the level on the pins. This board takes 0.60 V to 1.50 V, and the error
+  message states the range when a value falls outside it.
+- A buffer board can use `buffer_threshold` instead: the level at the board input, from 0.697 V to
+  2.300 V, rounded to the nearest step. Only the V2 (b5) board offers it, and it cannot be combined
+  with `voltage_threshold`.
 - The samplerate has to be one the device offers; `show_driver_details` lists them. The CH32H417 has
   25 steps from 4 MHz to 200 MHz.
+
 
 ## Differences from upstream
 

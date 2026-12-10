@@ -37,8 +37,9 @@ sudo ./install_udev_rules.sh      # open the device without root (once)
 | [doc/usage.md](doc/usage.md) | Connecting a board, capturing, device options, reading the waveform, protocol decoders, saving and exporting, sessions, firmware update, agent setup, troubleshooting. The installer also carries both PDFs ([English](doc/U3LogicAnalyzer-UsageGuide.pdf) / [中文](doc/U3LogicAnalyzer-UsageGuide.zh_CN.pdf)), opened from Help → User Guide |
 | [doc/building.md](doc/building.md) | Dependencies, building on Windows, Linux and macOS, running from the build tree, packaging (including the dmg), udev rules, FX2 firmware, adding a driver, build problems |
 | [doc/mcp-server.md](doc/mcp-server.md) | Client configuration, tool list, typical workflow, troubleshooting |
+| [doc/protocol.md](doc/protocol.md) | The USB interface of the device: endpoints and packet formats, command set, sample-data layout, sample-rate encoding, threshold, trigger and pre-trigger, board key and indicator, the sequence of one acquisition. Enough to implement a host without reading the driver |
 
-中文文档：[使用说明](doc/usage.zh_CN.md) · [构建说明](doc/building.zh_CN.md)
+中文文档：[使用说明](doc/usage.zh_CN.md) · [构建说明](doc/building.zh_CN.md) · [USB 协议](doc/protocol.zh_CN.md)
 
 ## Platforms
 
