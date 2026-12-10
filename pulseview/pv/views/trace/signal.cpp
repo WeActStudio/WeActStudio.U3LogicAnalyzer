@@ -172,7 +172,10 @@ QMenu* Signal::create_header_context_menu(QWidget *parent)
 		caption = tr("Disable");
 
 	QAction *const a = new QAction(caption, this);
-	a->setShortcuts(QKeySequence::Delete);
+	/* The key stays with the menu entry instead of the shortcuts page: this
+	 * action is built per trace at every right click, so a page entry could
+	 * only ever describe the trace that was clicked last. */
+	a->setShortcut(QKeySequence(QKeySequence::Delete));
 	connect(a, SIGNAL(triggered()), this, SLOT(on_disable()));
 	menu->addAction(a);
 

@@ -67,10 +67,12 @@
 #include <pv/dialogs/inputoutputoptions.hpp>
 #include <pv/dialogs/storeprogress.hpp>
 #include <pv/dialogs/settings.hpp>
+#include <pv/dialogs/shortcutsdialog.hpp>
 #include <pv/globalsettings.hpp>
 #include <pv/mainwindow.hpp>
 #include <pv/popups/channels.hpp>
 #include <pv/popups/deviceoptions.hpp>
+#include <pv/shortcuts.hpp>
 #include <pv/usbapi.hpp>
 #include "../../../libsigrok/src/hardware/wch-ch32h417-libusb/libusb_wrapper.h"
 #include <pv/util.hpp>
@@ -594,7 +596,8 @@ namespace pv
 					this, SLOT(on_actionNewView_triggered()));
 
 			action_open_->setIcon(QIcon(":/icons/document-open.png"));
-			action_open_->setShortcut(pv::util::key_sequence(Qt::CTRL, Qt::Key_O));
+			Shortcuts::get().bind_action("file.open", "file", action_open_,
+				pv::util::key_sequence(Qt::CTRL, Qt::Key_O));
 			connect(action_open_, SIGNAL(triggered(bool)),
 					this, SLOT(on_actionOpen_triggered()));
 
@@ -602,7 +605,8 @@ namespace pv
 					this, SLOT(on_actionRestoreSetup_triggered()));
 
 			action_save_->setIcon(QIcon(":/icons/document-save-as.png"));
-			action_save_->setShortcut(pv::util::key_sequence(Qt::CTRL, Qt::Key_S));
+			Shortcuts::get().bind_action("file.save", "file", action_save_,
+				pv::util::key_sequence(Qt::CTRL, Qt::Key_S));
 			connect(action_save_, SIGNAL(triggered(bool)),
 					this, SLOT(on_actionSave_triggered()));
 
@@ -611,7 +615,9 @@ namespace pv
 					this, SLOT(on_actionSaveAs_triggered()));
 
 			action_save_selection_as_->setIcon(QIcon(":/icons/document-save-as.png"));
-			action_save_selection_as_->setShortcut(pv::util::key_sequence(Qt::CTRL, Qt::Key_R));
+			Shortcuts::get().bind_action("file.save_range", "file",
+				action_save_selection_as_,
+				pv::util::key_sequence(Qt::CTRL, Qt::Key_R));
 			connect(action_save_selection_as_, SIGNAL(triggered(bool)),
 					this, SLOT(on_actionSaveSelectionAs_triggered()));
 
@@ -658,15 +664,20 @@ namespace pv
 			connect(action_repeat_, SIGNAL(triggered(bool)), this, SLOT(on_actionRepeat_triggered()));
 
 			// help button menu
+			/* Actions first, then what is known about the program: the two
+			 * kinds answer different questions, and the separator says so. */
 			menu_help_view_ = new QMenu();
 			action_settings_ = menu_help_view_->addAction(QString());
+			action_shortcuts_ = menu_help_view_->addAction(QString());
 			action_use_guide_ = menu_help_view_->addAction(QString());
 			action_agent_prompts_ = menu_help_view_->addAction(QString());
+			action_update_ = menu_help_view_->addAction(QString());
+			menu_help_view_->addSeparator();
 			action_version_info_ = menu_help_view_->addAction(QString());
 			// QAction *action_feedback = menu_help_view_->addAction(tr("feedback"));
-			action_update_ = menu_help_view_->addAction(QString());
 			action_about_ = menu_help_view_->addAction(QString());
 			connect(action_settings_, SIGNAL(triggered(bool)), this, SIGNAL(settings_triggered()));
+			connect(action_shortcuts_, SIGNAL(triggered(bool)), this, SLOT(on_action_shortcuts_triggered()));
 			connect(action_use_guide_, SIGNAL(triggered(bool)), this, SLOT(on_action_use_guide_triggered()));
 			connect(action_agent_prompts_, SIGNAL(triggered(bool)), this, SLOT(on_action_agent_prompts_triggered()));
 			connect(action_version_info_, SIGNAL(triggered(bool)), this, SLOT(on_action_version_info_triggered()));
@@ -695,7 +706,8 @@ namespace pv
 
 			// run stop button
 			run_stop_button_->setIcon(QIcon(":/icons/Start.png"));
-			run_stop_button_->setShortcut(QKeySequence(Qt::Key_S));
+			/* Only Space is registered for starting and stopping; the button
+			 * had a second key of its own, which read as a duplicate row. */
 			run_stop_button_->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 			connect(run_stop_button_, SIGNAL(clicked()), this, SIGNAL(run_stop_button_clicked()));
 			// model change button
@@ -779,7 +791,8 @@ namespace pv
 			/* Stays pressed while the decoder dock it opens is up, the way
 			 * the cursor button does for its own. */
 			add_decoder_button_->setCheckable(true);
-			add_decoder_button_->setShortcut(QKeySequence(Qt::Key_D));
+			Shortcuts::get().bind_button("decode.add_decoder", "decode",
+				QString(), add_decoder_button_, QKeySequence(Qt::Key_D));
 			add_decoder_button_->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 
 			connect(add_decoder_button_, SIGNAL(clicked()),
@@ -881,6 +894,7 @@ namespace pv
 		action_single_->setText(tr("Single"));
 		action_repeat_->setText(tr("Repeat"));
 		action_settings_->setText(tr("Settings"));
+		action_shortcuts_->setText(tr("&Shortcuts..."));
 		action_use_guide_->setText(tr("User Guide"));
 		action_agent_prompts_->setText(tr("Agent Prompts"));
 		action_version_info_->setText(tr("Version Info"));
@@ -1046,18 +1060,22 @@ namespace pv
 		 * changed the state is what kept a finished upgrade under "writing
 		 * firmware" for good.
 		 */
-		void MainBar::show_mask(MaskKind kind, const QString &html, QWidget *page)
+		void MainBar::show_mask(MaskKind kind, const QString &html, QWidget *page,
+			bool offline)
 		{
-			device_offline_ = true;
-			mask_kind_ = kind;
+			if (offline) {
+				device_offline_ = true;
 
-			/* A board that is off the bus has no options to offer.  The page
-			 * would stay up describing it, with controls that write into
-			 * nothing, and the detach question that runs next is modal - the
-			 * rebuild that would otherwise remove the page never gets to run
-			 * before the board is back. */
-			if (channels_ && channels_->parent_dialog_)
-				channels_->parent_dialog_->close();
+				/* A board that is off the bus has no options to offer.  The
+				 * page would stay up describing it, with controls that write
+				 * into nothing, and the detach question that runs next is
+				 * modal - the rebuild that would otherwise remove the page
+				 * never gets to run before the board is back. */
+				if (channels_ && channels_->parent_dialog_)
+					channels_->parent_dialog_->close();
+			}
+
+			mask_kind_ = kind;
 
 			/* A mask already up stays on the page it was put on: taking it
 			 * down or re-texting it happens without a page to hand over, and
@@ -1159,6 +1177,69 @@ namespace pv
 				return;
 
 			offline_mask_label_->setText(upgrade_mask_text(percent));
+		}
+
+		QString MainBar::filter_mask_text(int percent) const
+		{
+			/* Same shape as the upgrade text: the number is the only thing
+			 * that moves, and it is read from a step away. */
+			return QString("<div style=\"text-align:center;\">"
+				"<span style=\"font-size:14pt;font-weight:600;\">%1</span>"
+				"<br/><br/>"
+				"<span style=\"font-size:28pt;font-weight:600;\">%2%</span>"
+				"<br/><br/>%3</div>").arg(tr("Applying the filter"))
+				.arg(percent)
+				.arg(tr("The stored capture is being filtered again"));
+		}
+
+		void MainBar::set_filter_rebuild(int percent)
+		{
+			/* Another mask owns the page, and it says something the user has
+			 * to act on. The rebuild happens either way; it just goes on
+			 * without a cover. */
+			if (mask_kind_ != MaskKind::None && mask_kind_ != MaskKind::Filter)
+				return;
+
+			if (mask_kind_ == MaskKind::Filter) {
+				if (filter_percent_ == percent || !offline_mask_label_)
+					return;
+
+				filter_percent_ = percent;
+				offline_mask_label_->setText(filter_mask_text(percent));
+
+				/* update() and not repaint(): the cover fills the whole page,
+				 * and painting it in the middle of the rebuild costs more than
+				 * the block it interrupts. The rebuild drains the queue. */
+				offline_mask_label_->update();
+				return;
+			}
+
+			filter_percent_ = percent;
+
+			/* Not an offline mask: nothing is wrong with the page, and the
+			 * channel dialog this came from has to stay open. */
+			show_mask(MaskKind::Filter, filter_mask_text(percent), nullptr,
+				false);
+
+			/* The rebuild starts on this thread right after the signal
+			 * returns, so the cover has to be on screen before that: an
+			 * update() would only be painted once it is over. */
+			if (offline_mask_)
+				offline_mask_->repaint();
+		}
+
+		void MainBar::clear_filter_rebuild()
+		{
+			if (mask_kind_ != MaskKind::Filter)
+				return;
+
+			mask_kind_ = MaskKind::None;
+			filter_percent_ = -1;
+
+			/* hide_mask() would also clear the offline flags this mask never
+			 * set. */
+			if (offline_mask_)
+				offline_mask_->hide();
 		}
 
 		void MainBar::set_device_busy(bool busy, QWidget *page)
@@ -4615,6 +4696,12 @@ namespace pv
 					tr("The file could not be opened. Make sure a PDF reader is installed."),
 					pv::util::message_box_icon(QMessageBox::Warning));
 			}
+		}
+
+		void MainBar::on_action_shortcuts_triggered()
+		{
+			dialogs::ShortcutsDialog dialog(this);
+			dialog.exec();
 		}
 
 		void MainBar::on_action_agent_prompts_triggered()

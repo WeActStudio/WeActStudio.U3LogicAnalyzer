@@ -86,12 +86,14 @@
 #include "toolbars/mainbar.hpp"
 #include "widgets/devicetoolbutton.hpp"
 #include "storesession.hpp"
+#include "shortcuts.hpp"
 #include "data/decodesignal.hpp"
 #include "util.hpp"
 #include "views/trace/view.hpp"
 #include "views/trace/standardbar.hpp"
 #include <fstream>
 #include <QGuiApplication>
+#include <QMouseEvent>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -125,6 +127,10 @@ bool reinit_failed = false;
 /* The page whose detach question was just answered: the pass that
  * follows must not put the same question a second time. */
 QPointer<Session> detach_answered;
+
+/* The widest a side window may be dragged. Past this the waveform - the
+ * reason the window is open at all - would be the smaller half. */
+const int SubWindowMaxWidth = 720;
 
 } // namespace
 
@@ -744,6 +750,11 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 
 	dock->setContextMenuPolicy(Qt::PreventContextMenu);
 
+	if (type != views::ViewTypeTrace)
+		/* A decoder view is a side window like any other: it keeps the
+		 * width it is left at, and the splitter beside it stays usable. */
+		track_sub_window_width(dock, 240);
+
 	QAbstractButton *close_btn =
 		dock->findChildren<QAbstractButton*>("qt_dockwidget_closebutton")  // clazy:exclude=detaching-temporary
 			.front();
@@ -758,6 +769,9 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 	connect(&session, SIGNAL(mainwindow_show_error(QString)), this, SLOT(on_show_error(QString)));
 	connect(&session, SIGNAL(mainwindow_show_info(QString)), this, SLOT(show_session_info(QString)));
 	connect(&session, SIGNAL(mainwindow_close_decoder_dock(Session *)), this, SLOT(on_close_decoder_dock(Session *)));
+	connect(&session, SIGNAL(filter_rebuild_started()), this, SLOT(on_filter_rebuild_started()));
+	connect(&session, SIGNAL(filter_rebuild_progress(int)), this, SLOT(on_filter_rebuild_progress(int)));
+	connect(&session, SIGNAL(filter_rebuild_finished()), this, SLOT(on_filter_rebuild_finished()));
 	if (type == views::ViewTypeTrace) {
 		views::trace::View *tv =
 			qobject_cast<views::trace::View*>(v.get());
@@ -841,7 +855,6 @@ shared_ptr<subwindows::SubWindowBase> MainWindow::add_subwindow(
 {
 	GlobalSettings settings;
 	shared_ptr<subwindows::SubWindowBase> w;
-
 	QMainWindow *main_window = nullptr;
 	for (auto& entry : session_windows_)
 		if (entry.first.get() == &session)
@@ -909,7 +922,9 @@ shared_ptr<subwindows::SubWindowBase> MainWindow::add_subwindow(
 		dock->findChildren<QAbstractButton*>  // clazy:exclude=detaching-temporary
 			("qt_dockwidget_closebutton").front();
 
-	// Allow all subwindows to be closed via ESC.
+	/* Allow all subwindows to be closed via ESC. Kept out of the shortcuts
+	 * table on purpose: ESC is the conventional way out of any dialog, and a
+	 * key editor cannot record it either - it closes the editor instead. */
 	close_btn->setShortcut(QKeySequence(Qt::Key_Escape));
 
 	connect(close_btn, SIGNAL(clicked(bool)),
@@ -922,10 +937,67 @@ shared_ptr<subwindows::SubWindowBase> MainWindow::add_subwindow(
 	}
 
 	if (w->minimum_width() > 0)
-		/* Room enough for what it holds, and no ceiling: it is dragged
-		 * to the width that suits like any other view. */
+		/* Never narrower than what the window holds. */
 		dock->setMinimumSize(w->minimum_width(), 0);
+
+	track_sub_window_width(dock, w->minimum_width());
+
 	return w;
+}
+
+void MainWindow::track_sub_window_width(QDockWidget *dock, int floor)
+{
+	sub_window_floor_[dock] = qMax(0, floor);
+
+	connect(dock, &QObject::destroyed, this,
+		[this, dock]() { sub_window_floor_.erase(dock); });
+
+	/* Closing the window is where the width it was left at is taken down;
+	 * it is still that width at this point. */
+	connect(dock, &QDockWidget::visibilityChanged, this,
+		[this, dock](bool visible) {
+			if (!visible)
+				save_sub_window_width(dock);
+		});
+
+	apply_sub_window_width(dock);
+}
+
+void MainWindow::apply_sub_window_width(QDockWidget *dock)
+{
+	auto floor = sub_window_floor_.find(dock);
+
+	if (floor == sub_window_floor_.end())
+		return;
+
+	GlobalSettings settings;
+	const int saved = settings.value(
+		GlobalSettings::Key_View_SubWindowWidth).toInt();
+	/* Wide enough for its content, and no wider than a side window needs:
+	 * the waveform keeps the rest of the width at any window size. */
+	const int limit = qMax(floor->second, SubWindowMaxWidth);
+	const int room = qBound(floor->second, saved, limit);
+
+	/* A width of its own, so the layout cannot share the space out again:
+	 * that is what made this window open at a different width every time
+	 * it came back, and as wide as half of a maximised window. */
+	dock->setFixedWidth(room);
+}
+
+void MainWindow::save_sub_window_width(QDockWidget *dock)
+{
+	auto floor = sub_window_floor_.find(dock);
+
+	if (floor == sub_window_floor_.end() || dock->isFloating())
+		return;
+
+	/* Hidden windows report their minimum, and saving that would open the
+	 * next one at the narrowest usable width. */
+	if (dock->width() < floor->second)
+		return;
+
+	GlobalSettings settings;
+	settings.setValue(GlobalSettings::Key_View_SubWindowWidth, dock->width());
 }
 
 shared_ptr<Session> MainWindow::add_session()
@@ -3429,15 +3501,29 @@ void MainWindow::setup_ui()
 	// Set up keyboard shortcuts that affect all views at once
 	view_sticky_scrolling_shortcut_ = new QShortcut(QKeySequence(Qt::Key_Q), this, SLOT(on_view_sticky_scrolling_shortcut()));
 	view_sticky_scrolling_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("view.sticky_scroll", "view",
+		QStringLiteral("Sticky scrolling"), view_sticky_scrolling_shortcut_,
+		QKeySequence(Qt::Key_Q));
 
-	view_show_sampling_points_shortcut_ = new QShortcut(QKeySequence(Qt::Key_S), this, SLOT(on_view_show_sampling_points_shortcut()));
+	/* S is the start/stop button; a QShortcut on the same window would make
+	 * Qt treat the pair as ambiguous and fire neither. */
+	view_show_sampling_points_shortcut_ = new QShortcut(QKeySequence(Qt::Key_P), this, SLOT(on_view_show_sampling_points_shortcut()));
 	view_show_sampling_points_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("view.sampling_points", "view",
+		QStringLiteral("Show sampling points"),
+		view_show_sampling_points_shortcut_, QKeySequence(Qt::Key_P));
 
 	view_show_analog_minor_grid_shortcut_ = new QShortcut(QKeySequence(Qt::Key_G), this, SLOT(on_view_show_analog_minor_grid_shortcut()));
 	view_show_analog_minor_grid_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("view.analog_grid", "view",
+		QStringLiteral("Show analog minor grid"),
+		view_show_analog_minor_grid_shortcut_, QKeySequence(Qt::Key_G));
 
 	view_colored_bg_shortcut_ = new QShortcut(QKeySequence(Qt::Key_B), this, SLOT(on_view_colored_bg_shortcut()));
 	view_colored_bg_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("view.colored_bg", "view",
+		QStringLiteral("Colored background"), view_colored_bg_shortcut_,
+		QKeySequence(Qt::Key_B));
 
 	// Set up the tab area
 	// new_session_button_ = new QToolButton();
@@ -3457,6 +3543,9 @@ void MainWindow::setup_ui()
 
 	run_stop_shortcut_ = new QShortcut(QKeySequence(Qt::Key_Space), this, SLOT(on_run_stop_clicked()));
 	run_stop_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("capture.run_stop", "capture",
+		QStringLiteral("Start/stop acquisition"), run_stop_shortcut_,
+		QKeySequence(Qt::Key_Space));
 
 	settings_button_ = new QToolButton();
 	settings_button_->setIcon(QIcon(":/icons/preferences-system.png"));
@@ -3491,6 +3580,9 @@ void MainWindow::setup_ui()
 	session_selector_.setTabsClosable(false);
 	close_application_shortcut_ = new QShortcut(pv::util::key_sequence(Qt::CTRL, Qt::Key_Q), this, SLOT(close()));
 	close_application_shortcut_->setAutoRepeat(false);
+	Shortcuts::get().bind_shortcut("app.quit", "application",
+		QStringLiteral("Quit"), close_application_shortcut_,
+		pv::util::key_sequence(Qt::CTRL, Qt::Key_Q));
 
 	// close_current_tab_shortcut_ = new QShortcut(QKeySequence(Qt::CTRL + Qt::Key_W), this, SLOT(on_close_current_tab()));
 
@@ -4053,6 +4145,33 @@ void MainWindow::on_session_capture_state_changed(int state)
 		return;
 
 	update_acq_button(session);
+}
+
+void MainWindow::on_filter_rebuild_started()
+{
+	Session *const session = qobject_cast<Session*>(QObject::sender());
+	if (!session || !session->main_bar())
+		return;
+
+	session->main_bar()->set_filter_rebuild(0);
+}
+
+void MainWindow::on_filter_rebuild_progress(int percent)
+{
+	Session *const session = qobject_cast<Session*>(QObject::sender());
+	if (!session || !session->main_bar())
+		return;
+
+	session->main_bar()->set_filter_rebuild(percent);
+}
+
+void MainWindow::on_filter_rebuild_finished()
+{
+	Session *const session = qobject_cast<Session*>(QObject::sender());
+	if (!session || !session->main_bar())
+		return;
+
+	session->main_bar()->clear_filter_rebuild();
 }
 
 void MainWindow::on_new_view(Session *session, int view_type)
@@ -4994,14 +5113,88 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event)
         QTimer::singleShot(0, this, [this]() { keep_capture_tab_first(); });
     }
 
-    if (event->type() == QEvent::Show)
+    /*
+     * A side window keeps a width of its own, so the window layout no longer
+     * resizes it - which also means the splitter beside it would do nothing.
+     * The drag is taken here instead: the width follows the pointer, and the
+     * width it ends at is the one kept for the next time.
+     */
+    if (resizing_sub_window_ &&
+            (event->type() == QEvent::MouseMove ||
+             event->type() == QEvent::MouseButtonRelease))
     {
-        if (QWidget *w = qobject_cast<QWidget*>(obj))
+        if (event->type() == QEvent::MouseButtonRelease)
+        {
+            save_sub_window_width(resizing_sub_window_);
+            resizing_sub_window_.clear();
+            return true;
+        }
+
+        const int now = util::mouse_global_position(
+            static_cast<QMouseEvent *>(event)).x();
+        auto floor = sub_window_floor_.find(resizing_sub_window_);
+        const int narrowest = floor == sub_window_floor_.end()
+            ? 0 : floor->second;
+        const int room = qBound(narrowest,
+            resize_start_width_ + (resize_start_x_ - now),
+            qMax(narrowest, SubWindowMaxWidth));
+
+        resizing_sub_window_->setFixedWidth(room);
+        return true;
+    }
+
+    if (event->type() == QEvent::MouseButtonPress &&
+            !sub_window_floor_.empty())
+    {
+        QMouseEvent *press = static_cast<QMouseEvent *>(event);
+        QWidget *target = qobject_cast<QWidget *>(obj);
+
+        if (target && press->button() == Qt::LeftButton)
+        {
+            const QPoint pos = util::mouse_global_position(press);
+
+            for (auto &entry : sub_window_floor_)
+            {
+                QDockWidget *dock = entry.first;
+
+                if (!dock->isVisible() || dock->isFloating() ||
+                        dock->isAncestorOf(target))
+                    continue;
+
+                const QPoint at = dock->mapToGlobal(QPoint(0, 0));
+
+                if (pos.y() < at.y() || pos.y() > at.y() + dock->height())
+                    continue;
+
+                /* The few pixels against the left edge of the window: the
+                 * splitter sits there, the waveform starts on the other
+                 * side. */
+                if (qAbs(pos.x() - at.x()) > 6)
+                    continue;
+
+                resizing_sub_window_ = dock;
+                resize_start_x_ = pos.x();
+                resize_start_width_ = dock->width();
+                return true;
+            }
+        }
+    }
+
+    if (event->type() == QEvent::Show)
+    {        if (QWidget *w = qobject_cast<QWidget*>(obj))
         {
 			/* Only standalone top-level windows have decorations of their own. */
 			if (w->isWindow()) {
 				GlobalSettings settings;
 				util::apply_window_theme(w, settings.current_theme_is_dark());
+			}
+
+			/* A side window that comes back is given the width it was left
+			 * at again: the layout would otherwise share the space out and
+			 * open it at a different width every time. */
+			if (QDockWidget *dock = qobject_cast<QDockWidget *>(w)) {
+				if (sub_window_floor_.count(dock))
+					apply_sub_window_width(dock);
 			}
         }
     }

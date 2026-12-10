@@ -198,6 +198,13 @@ public:
 	 * clicks, and the tab cannot be closed while it is up. Its progress is
 	 * pushed in with set_upgrade_progress(). */
 	void set_device_upgrading(bool upgrading, QWidget *page = nullptr);
+	/**
+	 * Re-filtering the stored capture, 0..100. Covers the page while the
+	 * data is rebuilt: that runs on the GUI thread, and the window would
+	 * otherwise look hung until it is done.
+	 */
+	void set_filter_rebuild(int percent);
+	void clear_filter_rebuild();
 	void set_upgrade_progress(int percent);
 	bool is_device_offline() const;
 	/* The board of this page is off the bus on purpose: a running upgrade has
@@ -329,14 +336,18 @@ private:
 
 	/* What the mask is there for: one page has one, and the three callers
 	 * must not take each other's down. */
-	enum class MaskKind { None, Offline, Busy, Initializing, Upgrade };
+	enum class MaskKind { None, Offline, Busy, Initializing, Upgrade, Filter };
 	QString offline_mask_text() const;
 	QString initializing_mask_text() const;
 	QString upgrade_mask_text(int percent) const;
+	QString filter_mask_text(int percent) const;
 	/* The two ways the mask is put up and taken down - nothing else touches
 	 * the widget, so a mask cannot be left standing by a state that another
-	 * caller has since overwritten. */
-	void show_mask(MaskKind kind, const QString &html, QWidget *page);
+	 * caller has since overwritten. An offline mask is the default: it also
+	 * marks the page as unusable and closes the channel dialog, which a
+	 * rebuild must not do while its own panel is open. */
+	void show_mask(MaskKind kind, const QString &html, QWidget *page,
+		bool offline = true);
 	void hide_mask();
 	/* QPointer: a page can be closed before its bar, and the mask is a child
 	 * of that page. */
@@ -352,6 +363,7 @@ private:
 	/* The upgrade owns the mask: set with it, cleared with it, and the only
 	 * thing is_device_upgrading() reports. */
 	bool upgrade_mask_up_ = false;
+	int filter_percent_ = -1;
 	bool device_offline_ = false;
 	void renew_samplecount_samplerate(uint64_t samplerate,uint64_t samplerate_max);
 	void get_decoder_list_default(QString decoder_name);
@@ -389,6 +401,7 @@ private Q_SLOTS:
     void on_action_feedback_triggered();
     void on_action_update_triggered();
 	void on_action_use_guide_triggered();
+	void on_action_shortcuts_triggered();
 	void on_action_agent_prompts_triggered();
     void on_action_about_triggered();
 
@@ -497,6 +510,7 @@ private:
 	QAction *action_repeat_ = nullptr;
 	QAction *action_settings_ = nullptr;
 	QAction *action_use_guide_ = nullptr;
+	QAction *action_shortcuts_ = nullptr;
 	QAction *action_agent_prompts_ = nullptr;
 	QAction *action_version_info_ = nullptr;
 	QAction *action_update_ = nullptr;

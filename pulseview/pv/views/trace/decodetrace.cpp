@@ -47,6 +47,7 @@
 #include <QToolTip>
 
 #include "decodetrace.hpp"
+
 #include "view.hpp"
 #include "viewport.hpp"
 
@@ -597,7 +598,7 @@ QMenu* DecodeTrace::create_header_context_menu(QWidget *parent)
 	menu->addSeparator();
 
 	QAction *const del = new QAction(tr("Delete"), this);
-	del->setShortcuts(QKeySequence::Delete);
+	del->setShortcut(QKeySequence(QKeySequence::Delete));
 	connect(del, SIGNAL(triggered()), this, SLOT(on_delete()));
 	menu->addAction(del);
 

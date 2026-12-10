@@ -108,6 +108,27 @@ public:
 	shared_ptr<subwindows::SubWindowBase> add_subwindow(
 		subwindows::SubWindowType type, Session &session);
 
+	/**
+	 * Give a side window a usable width, and put it back where it was left.
+	 *
+	 * Left to itself the window layout shares the space out on every show,
+	 * which opened this one as wide as half of a maximised window and gave
+	 * it a different width each time it was closed and opened again. The
+	 * width it was last left at is kept in the settings and asked for again
+	 * whenever the window comes back; the splitter next to it stays usable,
+	 * since a width that is only asked for can still be dragged away from.
+	 */
+	void apply_sub_window_width(QDockWidget *dock);
+	void save_sub_window_width(QDockWidget *dock);
+	/**
+	 * Start keeping the width of a side window, at the given narrowest.
+	 *
+	 * Both kinds of side window - the ones a session adds and the decoder
+	 * views - go through this, so they behave the same way: a width of
+	 * their own, kept across sessions, and a splitter that can be dragged.
+	 */
+	void track_sub_window_width(QDockWidget *dock, int floor);
+
 	shared_ptr<Session> add_session();
 
 	void remove_session(shared_ptr<Session> session);
@@ -317,6 +338,12 @@ private Q_SLOTS:
 	void on_session_device_changed();
 	void on_session_capture_state_changed(int state);
 
+	/* A width change re-filters the stored capture; these put the cover up,
+	 * move it along and take it down again. */
+	void on_filter_rebuild_started();
+	void on_filter_rebuild_progress(int percent);
+	void on_filter_rebuild_finished();
+
 	void on_sample_rate_too_low(qulonglong configured, qulonglong reason);
 
 	void on_new_view(Session *session, int view_type);
@@ -390,6 +417,14 @@ private:
 	 * remembered as the type it was derived from. */
 	map< QDockWidget*, int > view_dock_types_;
 	map< QDockWidget*, int > sub_window_types_;
+	/* The narrowest each side window may get, which is what its content
+	 * asks for. */
+	map< QDockWidget*, int > sub_window_floor_;
+	/* The side window whose splitter is being dragged, with the width and
+	 * the pointer position the drag started at. */
+	QPointer<QDockWidget> resizing_sub_window_;
+	int resize_start_x_ = 0;
+	int resize_start_width_ = 0;
 	/* The layout of each session window as it was last known to be good,
 	 * kept so a view that comes back from a float - and takes the float's
 	 * geometry with it, outside the window - can be put right by handing

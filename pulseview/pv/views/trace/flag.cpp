@@ -20,6 +20,7 @@
  */
 
 #include "timemarker.hpp"
+
 #include "view.hpp"
 #include "ruler.hpp"
 
@@ -153,7 +154,7 @@ QMenu* Flag::create_header_context_menu(QWidget *parent)
 	QMenu *const menu = new QMenu(parent);
 
 	QAction *const del = new QAction(tr("Delete"), this);
-	del->setShortcuts(QKeySequence::Delete);
+	del->setShortcut(QKeySequence(QKeySequence::Delete));
 	connect(del, SIGNAL(triggered()), this, SLOT(on_delete()));
 	menu->addAction(del);
 

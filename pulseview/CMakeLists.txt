@@ -361,6 +361,7 @@ set(pulseview_SOURCES
 	pv/mainwindow.cpp
 	pv/metadata_obj.cpp
 	pv/session.cpp
+	pv/shortcuts.cpp
 	pv/storesession.cpp
 	pv/usbapi.cpp
 	pv/util.cpp
@@ -386,6 +387,7 @@ set(pulseview_SOURCES
 	pv/dialogs/iapdialog.cpp
 	pv/dialogs/inputoutputoptions.cpp
 	pv/dialogs/settings.cpp
+	pv/dialogs/shortcutsdialog.cpp
 	pv/dialogs/storeprogress.cpp
 	pv/popups/deviceoptions.cpp
 	pv/popups/channels.cpp
@@ -446,6 +448,7 @@ set(pulseview_HEADERS
 	pv/mainwindow.hpp
 	pv/metadata_obj.hpp
 	pv/session.hpp
+	pv/shortcuts.hpp
 	pv/storesession.hpp
 	pv/binding/device.hpp
 	pv/data/analog.hpp
@@ -460,6 +463,7 @@ set(pulseview_HEADERS
 	pv/dialogs/iapdialog.hpp
 	pv/dialogs/inputoutputoptions.hpp
 	pv/dialogs/settings.hpp
+	pv/dialogs/shortcutsdialog.hpp
 	pv/dialogs/storeprogress.hpp
 	pv/popups/channels.hpp
 	pv/popups/deviceoptions.hpp
