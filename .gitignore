@@ -10,3 +10,4 @@
 CMakeCache.txt
 /CODE_REVIEW.md
 /ADD_LIBUSB_DRIVER.md
+/DESIGN-channel-filter-and-buffer-threshold.md
