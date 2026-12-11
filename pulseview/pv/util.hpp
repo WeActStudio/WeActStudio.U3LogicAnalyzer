@@ -197,6 +197,19 @@ vector<string> split_string(string text, string separator);
  */
 std::streamsize text_width(const QFontMetrics &metric, const QString &string);
 
+/**
+ * Breaks a plain text tool tip into lines no wider than max_width pixels.
+ *
+ * Qt wraps only tool tip text that it detects as rich text, so a long plain
+ * text tool tip is laid out as one line that can span the whole screen.
+ *
+ * @param[in] text the tool tip text
+ * @param[in] max_width the widest line, in pixels
+ *
+ * @return the text with line breaks inserted
+ */
+QString wrap_tooltip_text(const QString &text, int max_width = 440);
+
 
 /**
  * Where a mouse event happened on the screen, as opposed to

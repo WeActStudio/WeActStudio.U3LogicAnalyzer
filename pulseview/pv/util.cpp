@@ -59,7 +59,10 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QStyle>
+#include <QTextLayout>
+#include <QTextOption>
 #include <QTimer>
+#include <QToolTip>
 #include <QWidget>
 #include <QPixmap>
 #include <QPushButton>
@@ -368,6 +371,43 @@ std::streamsize text_width(const QFontMetrics &metric, const QString &string)
 #else
 	return metric.width(string);
 #endif
+}
+
+
+QString wrap_tooltip_text(const QString &text, int max_width)
+{
+	const QFont font = QToolTip::font();
+	QString wrapped;
+
+	const QStringList paragraphs = text.split('\n');
+	for (int i = 0; i < paragraphs.size(); i++) {
+		if (i > 0)
+			wrapped += '\n';
+
+		const QString &paragraph = paragraphs.at(i);
+
+		QTextLayout layout(paragraph, font);
+		QTextOption option;
+		option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+		layout.setTextOption(option);
+
+		layout.beginLayout();
+		bool first_line = true;
+		while (true) {
+			QTextLine line = layout.createLine();
+			if (!line.isValid())
+				break;
+
+			line.setLineWidth(max_width);
+			if (!first_line)
+				wrapped += '\n';
+			first_line = false;
+			wrapped += paragraph.mid(line.textStart(), line.textLength());
+		}
+		layout.endLayout();
+	}
+
+	return wrapped;
 }
 
 

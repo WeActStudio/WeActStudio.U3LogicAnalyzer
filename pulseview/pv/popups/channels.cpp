@@ -377,9 +377,9 @@ void Channels::init_other_ui()
 		}
 		pre_trigger_selector_->setValue(ratio > 100 ? 100 : ratio);
 
-		pre_trigger_selector_->setToolTip(tr(
+		pre_trigger_selector_->setToolTip(util::wrap_tooltip_text(tr(
 			"With a repeating signal the trigger point floats: this is a limit "
-			"rather than a fixed place."));
+			"rather than a fixed place.")));
 		connect(pre_trigger_selector_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
 			this, &Channels::pre_trigger_changed);
 		layout_.addRow(tr("Pre-trigger"), pre_trigger_selector_);
@@ -600,7 +600,9 @@ void Channels::init_threshold_selectors(QFormLayout* layout)
 		 * at the level of the setting, and one that does not reach it
 		 * can be read as if it never changed.
 		 */
-		voltage_level_spinbox_->setToolTip(tr("Always match this to the level of the signal being measured, or the samples will be read at the wrong level."));
+		voltage_level_spinbox_->setToolTip(util::wrap_tooltip_text(tr(
+			"Always match this to the level of the signal being measured, or "
+			"the samples will be read at the wrong level.")));
 		/*
 		 * No style sheet here. A style sheet of its own hands a widget over
 		 * to the style sheet style, which then measures and draws it instead
@@ -630,9 +632,9 @@ void Channels::init_threshold_selectors(QFormLayout* layout)
 		connect(pre_trigger_selector_, QOverload<double>::of(&QDoubleSpinBox::valueChanged),
 			this, &Channels::pre_trigger_changed);
 		pre_trigger_selector_->setValue(0);
-		pre_trigger_selector_->setToolTip(tr(
+		pre_trigger_selector_->setToolTip(util::wrap_tooltip_text(tr(
 			"With a repeating signal the trigger point floats: this is a limit "
-			"rather than a fixed place."));
+			"rather than a fixed place.")));
 		layout->addRow(tr("Pre-trigger"), pre_trigger_selector_);
 
 		adc_channel_selector_ = new QComboBox();
@@ -687,9 +689,9 @@ void Channels::init_threshold_selectors(QFormLayout* layout)
 					tr("Use board key for capture"));
 				key_checkbox_->setChecked(enabled);
 				key_enabled_ = enabled;
-				key_checkbox_->setToolTip(tr(
+				key_checkbox_->setToolTip(util::wrap_tooltip_text(tr(
 					"One short press starts a capture, another one ends it. "
-					"Holding the key for two seconds still switches slots."));
+					"Holding the key for two seconds still switches slots.")));
 				connect(key_checkbox_, &QCheckBox::toggled,
 					this, &Channels::key_start_stop_toggled);
 			}
@@ -1470,9 +1472,9 @@ void Channels::retranslate_ui()
 	set_field_label(mode_selector_, tr("Device Mode"));
 	set_field_label(pre_trigger_selector_, tr("Pre-trigger"));
 	if (pre_trigger_selector_)
-		pre_trigger_selector_->setToolTip(tr(
+		pre_trigger_selector_->setToolTip(util::wrap_tooltip_text(tr(
 			"With a repeating signal the trigger point floats: this is a limit "
-			"rather than a fixed place."));
+			"rather than a fixed place.")));
 	set_field_label(threshold_selector_1_, tr("Trigger Threshold(0~7 Channel)"));
 	set_field_label(threshold_selector_2_, tr("Trigger Threshold(8~15 Channel)"));
 	set_field_label(voltage_level_spinbox_,
@@ -1498,9 +1500,9 @@ void Channels::retranslate_ui()
 
 	if (key_checkbox_) {
 		key_checkbox_->setText(tr("Use board key for capture"));
-		key_checkbox_->setToolTip(tr(
+		key_checkbox_->setToolTip(util::wrap_tooltip_text(tr(
 			"One short press starts a capture, another one ends it. "
-			"Holding the key for two seconds still switches slots."));
+			"Holding the key for two seconds still switches slots.")));
 	}
 	if (led_brightness_label_)
 		led_brightness_label_->setText(tr("Indicator brightness"));
