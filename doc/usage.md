@@ -81,8 +81,9 @@ Press Start on the tool bar, or the space bar, to begin; press again to stop. Wh
 
 | Action | Procedure |
 |---|---|
-| Zoom the time axis | Scroll the mouse wheel over the waveform view, or use Zoom to Fit for the whole capture |
-| Scroll | Drag the waveform, or use the scroll bar |
+| Zoom the time axis | Scroll the mouse wheel over the waveform view, or pinch on a touchpad; use Zoom to Fit for the whole capture |
+| Scroll the channels | Hold Shift and scroll the mouse wheel |
+| Pan | Drag the waveform, or use the scroll bar |
 | Measure | The Measure button opens two cursors; drag them to read the time difference and frequency |
 | Channel actions | Right-click a channel label to rename it, show or hide it, or change its height |
 | Sample markers | The view options can draw sample points, which shows how dense the sampling is |
@@ -104,11 +105,23 @@ A width of 0 leaves the data untouched. Changing the width re-filters what has a
 Restrictions and things to be aware of:
 
 - The width cannot be changed while a capture is running; stop it first. The data is still growing, and re-filtering it would compete with the sampling for the same buffer.
-- Saved sessions and exported data always hold the original samples. The filter changes what is shown, measured and decoded, never what is stored, so changing the width loses nothing.
+- Saved sessions and exported data hold the original samples by default. The filter changes what is shown, measured and decoded, never what is stored, so changing the width loses nothing. With Keep filtered samples only, described below, what is stored is the filtered samples.
 - Different widths on different channels do not shift those channels relative to each other; only the suppressed pulses go away and the remaining edges stay where they were.
 - The trigger is judged on the filtered signal as well, so a glitch shorter than the setting cannot start a capture. That part is done inside the driver; a capture taken from the command line or by an agent is unaffected, as described under Options of the command line tool.
 - A trigger with more than one stage does not have its condition filtered; the samples are still filtered. A multi-stage trigger rewinds and re-judges, and filtered data cannot be rewound with it, so filtering there would judge the wrong samples.
-- Once a width is set, the waveform keeps a filtered copy of each data segment next to the original, so the memory it needs doubles. Long captures should be shortened accordingly, or channels nobody watches turned off.
+- Once a width is set, the waveform keeps a filtered copy of each data segment next to the original, so the memory it needs doubles. Long captures should be shortened accordingly, or channels nobody watches turned off, or Keep filtered samples only used instead.
+
+## Keeping only the filtered samples
+
+The "Keep filtered samples only" option, under Help → Settings → General, is off by default. When it is on, a capture runs the samples through the per-channel widths as they arrive and stores the result alone, without a raw copy beside it, so the capture needs one buffer instead of two.
+
+Enabling it has three consequences:
+
+- The width can no longer change the data once the capture has finished. The field stays editable, but a new value applies to the next capture, and the waveform on screen keeps the width it was taken with.
+- An exported session file holds the filtered samples as well, so opening it later cannot restore the raw waveform.
+- The pulses the filter suppressed are no longer present in the samples, so a decoder works on the filtered signal rather than the original one.
+
+The option does not apply to an already saved session file; its samples are shown as they are. Keep it turned off when the raw samples must be kept, or when the width has to be adjusted after a capture.
 
 ## Protocol decoders
 

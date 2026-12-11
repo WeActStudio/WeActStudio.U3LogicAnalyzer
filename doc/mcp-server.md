@@ -125,6 +125,16 @@ About the threshold:
 - The samplerate has to be one the device offers; `show_driver_details` lists them. The CH32H417 has
   25 steps from 4 MHz to 200 MHz.
 
+About the filter:
+
+- `logic_filter` takes a width in samples, 0 to 100. One number applies to every channel; a comma
+  separated list sets them one by one, with 0 leaving that channel alone. Pulses no wider than the
+  setting disappear, wider ones keep both their width and their position.
+- On its own `logic_filter` filters what the trigger sees. The recorded samples are filtered as well
+  only when `filter_output` is also set to `true`.
+- Once `filter_output` is set the file holds the filtered samples only, so a narrower width afterwards
+  cannot restore the suppressed edges.
+
 
 ## Differences from upstream
 
