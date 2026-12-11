@@ -472,7 +472,12 @@ bool Viewport::event(QEvent *event)
 		}
 	}
 
-	return QWidget::event(event);
+	/*
+	 * Back through ViewWidget rather than straight to QWidget: it is the one
+	 * that hands touch events to touch_event(), and going around it would
+	 * drop every touch a screen sends.
+	 */
+	return ViewWidget::event(event);
 }
 
 void Viewport::on_setting_changed(const QString &key, const QVariant &value)
