@@ -44,6 +44,7 @@
 #include <pv/devices/device.hpp>
 #include <pv/globalsettings.hpp>
 #include <pv/session.hpp>
+#include <pv/util.hpp>
 #include <functional>
 #include <pv/views/trace/ruler.hpp>
 #include <libsigrokcxx/libsigrokcxx.hpp>
@@ -737,8 +738,9 @@ void LogicSignal::populate_popup_form(QWidget *parent, QFormLayout *form)
 	filter_samples_sb_->setSingleStep(1);
 	filter_samples_sb_->setSuffix(tr(" samples"));
 	filter_samples_sb_->setValue((int)base_->filter_samples());
-	filter_samples_sb_->setToolTip(tr("Pulses of this many samples or shorter are "
-		"suppressed. Edges keep their position."));
+	filter_samples_sb_->setToolTip(util::wrap_tooltip_text(tr(
+		"Pulses of this many samples or shorter are suppressed. "
+		"Edges keep their position.")));
 
 	filter_time_label_ = new QLabel(filter_time_text(filter_samples_sb_->value()),
 		parent);
@@ -763,6 +765,18 @@ void LogicSignal::populate_popup_form(QWidget *parent, QFormLayout *form)
 		filter_samples_sb_->setEnabled(false);
 		filter_time_label_->setEnabled(false);
 	}
+
+	/*
+	 * A capture stored already filtered keeps the widths it was taken with,
+	 * so a new value does not reach the samples on screen - it is what the
+	 * next capture is filtered with. The field stays editable: the panel is
+	 * where a capture is prepared.
+	 */
+	if (session_.capture_filtered())
+		filter_samples_sb_->setToolTip(util::wrap_tooltip_text(tr(
+			"Pulses of this many samples or shorter are suppressed, for the "
+			"next capture. The data on screen keeps the widths it was taken "
+			"with.")));
 
 	// Trigger settings
 	const vector<int32_t> trig_types = get_trigger_types();

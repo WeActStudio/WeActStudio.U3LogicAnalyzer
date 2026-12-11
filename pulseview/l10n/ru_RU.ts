@@ -970,6 +970,16 @@ Please check the device connection and firmware file.</source>
         <translation>Сохранять настройки сеанса &amp;вместе с файлом .sr</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp" line="370"/>
+        <source>Keep &amp;filtered samples only</source>
+        <translation>Хранить только &amp;отфильтрованные отсчёты</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp" line="375"/>
+        <source>Store the samples with the filter already applied and keep no raw ones. The filter width can no longer be changed once the capture is done, and a file exported from it carries the filtered samples as well.</source>
+        <translation>Отсчёты сохраняются уже отфильтрованными, исходные не сохраняются. После записи ширину фильтра изменить нельзя, а экспортированный файл также содержит только отфильтрованные отсчёты.</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="386"/>
         <source>Trace View</source>
         <translation>Вид сигналов</translation>
@@ -2800,6 +2810,10 @@ Device already restart.</source>
     <message>
         <source>Pulses of this many samples or shorter are suppressed. Edges keep their position.</source>
         <translation>Импульсы длиной не более указанного числа отсчётов подавляются. Положение фронтов сохраняется.</translation>
+    </message>
+    <message>
+        <source>Pulses of this many samples or shorter are suppressed, for the next capture. The data on screen keeps the widths it was taken with.</source>
+        <translation>Импульсы длиной не более указанного числа отсчётов подавляются для следующей записи. Данные на экране сохраняют ширину, с которой они были записаны.</translation>
     </message>
     <message>
         <location filename="../pv/views/trace/logicsignal.cpp" line="773"/>

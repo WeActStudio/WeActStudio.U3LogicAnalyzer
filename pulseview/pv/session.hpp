@@ -203,6 +203,13 @@ public:
 	 * it per change walks the whole capture once for each of them.
 	 */
 	void schedule_refilter();
+
+	/**
+	 * Whether the capture this page holds was stored already filtered. The
+	 * widths then describe the data instead of being applied to it, so they
+	 * cannot be changed without capturing again.
+	 */
+	bool capture_filtered() const;
 	QString save_path() const;
 	void set_save_path(QString path);
 
@@ -476,6 +483,9 @@ private:
 	/* Collects filter width changes: the rebuild covers every channel, so a
 	 * burst of them has to become one pass over the capture. */
 	QTimer refilter_timer_;
+
+	/* Set for the duration of a capture that stores the filter's output. */
+	bool capture_filtered_ = false;
 
 	vector< shared_ptr<data::SignalBase> > signalbases_;
 	unordered_set< shared_ptr<data::SignalData> > all_signal_data_;

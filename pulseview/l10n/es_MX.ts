@@ -940,6 +940,16 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
         <translation>Guardar &amp;configuración de sesión junto al archivo .sr</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp" line="370"/>
+        <source>Keep &amp;filtered samples only</source>
+        <translation>Conservar solo las muestras &amp;filtradas</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp" line="375"/>
+        <source>Store the samples with the filter already applied and keep no raw ones. The filter width can no longer be changed once the capture is done, and a file exported from it carries the filtered samples as well.</source>
+        <translation>Las muestras se guardan ya filtradas y no se conservan las originales. El ancho del filtro ya no se puede cambiar cuando termina la captura, y un archivo exportado también contiene las muestras filtradas.</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="386"/>
         <source>Trace View</source>
         <translation>Vista de trazo</translation>
@@ -2799,6 +2809,10 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
     <message>
         <source>Pulses of this many samples or shorter are suppressed. Edges keep their position.</source>
         <translation>Los pulsos de esta cantidad de muestras o menos se suprimen. Los flancos conservan su posición.</translation>
+    </message>
+    <message>
+        <source>Pulses of this many samples or shorter are suppressed, for the next capture. The data on screen keeps the widths it was taken with.</source>
+        <translation>Los pulsos de esta cantidad de muestras o menos se suprimen para la próxima captura. Los datos en pantalla conservan los anchos con los que se capturaron.</translation>
     </message>
     <message>
         <location filename="../pv/views/trace/logicsignal.cpp" line="773"/>

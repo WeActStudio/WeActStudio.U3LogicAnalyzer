@@ -35,6 +35,7 @@
 #include <QEventLoop>
 
 #include "devicemanager.hpp"
+#include "globalsettings.hpp"
 #include "logging.hpp"
 #include "mainwindow.hpp"
 
@@ -385,6 +386,26 @@ void Session::apply_channel_filters()
 		qDebug() << "Could not hand the filter widths to the device:"
 				 << error.what();
 	}
+
+	/*
+	 * Whether the driver hands out the filtered stream or the raw one. The
+	 * filter runs on both sides of the setting; the difference is which of
+	 * the two the session ends up storing.
+	 */
+	try {
+		if (dev->device()->config_check(sigrok::ConfigKey::FILTER_OUTPUT,
+				sigrok::Capability::SET))
+			dev->device()->config_set(sigrok::ConfigKey::FILTER_OUTPUT,
+				Glib::Variant<bool>::create(capture_filtered_));
+	} catch (const std::exception &error) {
+		qDebug() << "Could not set the filter output:"
+				 << error.what();
+	}
+}
+
+bool Session::capture_filtered() const
+{
+	return capture_filtered_;
 }
 
 void Session::schedule_refilter()
@@ -417,6 +438,15 @@ void Session::on_refilter_timeout()
 
 void Session::refilter()
 {
+	/*
+	 * A capture stored already filtered cannot be re-filtered: the widths it
+	 * was taken with are part of the samples. A new width is what the next
+	 * capture runs with, so there is nothing to rebuild and no cover to put
+	 * up here - the value is handed over when the next capture starts.
+	 */
+	if (capture_filtered_)
+		return;
+
 	const vector< shared_ptr<data::SignalBase> > signals = signalbases_;
 	vector< shared_ptr<data::DecodeSignal> > decoders;
 
@@ -1601,6 +1631,17 @@ void Session::start_capture(function<void (const QString)> error_handler)
 	 * otherwise judge the trigger on the raw signal while the screen shows
 	 * the filtered one.
 	 */
+	{
+		/*
+		 * A capture that stores the filter's output keeps no raw stream,
+		 * which is what the setting is for. A file has no such option: what
+		 * it holds is what it holds.
+		 */
+		GlobalSettings settings;
+		capture_filtered_ = !using_file_device() &&
+			settings.value(GlobalSettings::Key_General_KeepFilteredOnly).toBool();
+	}
+
 	apply_channel_filters();
 
 	// if (is_repeat_acquisition_){
@@ -2702,6 +2743,7 @@ void Session::feed_in_logic(shared_ptr<sigrok::Logic> logic)
 			logic_channel_count_ = main_bar_->get_channel_number();
 		}
 		cur_logic_segment_->set_channel_numner(logic_channel_count_);
+		cur_logic_segment_->set_input_filtered(capture_filtered_);
 		apply_filter_widths(cur_logic_segment_);
 		signal_new_segment();
 		connect(cur_logic_segment_.get(), SIGNAL(memoryError()), this, SLOT(on_show_Error()));

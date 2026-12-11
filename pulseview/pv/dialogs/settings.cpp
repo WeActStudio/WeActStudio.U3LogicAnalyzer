@@ -56,6 +56,7 @@
 #include "pv/globalsettings.hpp"
 #include "pv/logging.hpp"
 #include "pv/toolbars/mainbar.hpp"
+#include "pv/util.hpp"
 #include "pv/widgets/colorbutton.hpp"
 
 #include <libsigrokcxx/libsigrokcxx.hpp>
@@ -367,6 +368,15 @@ QWidget *Settings::get_general_settings_form(QWidget *parent) const
 	cb = create_checkbox(GlobalSettings::Key_General_SaveWithSetup,
 		SLOT(on_general_save_with_setup_changed(int)));
 	general_layout->addRow(tr("Save session &setup along with .sr file"), cb);
+
+	cb = create_checkbox(GlobalSettings::Key_General_KeepFilteredOnly,
+		SLOT(on_general_keep_filtered_only_changed(int)));
+	cb->setToolTip(util::wrap_tooltip_text(tr(
+		"Store the samples with the filter already applied and keep no raw "
+		"ones. The filter width can no longer be changed once the capture is "
+		"done, and a file exported from it carries the filtered samples as "
+		"well.")));
+	general_layout->addRow(tr("Keep &filtered samples only"), cb);
 
 	// cb = create_checkbox(GlobalSettings::Key_General_StartAllSessions,
 	// 	SLOT(on_general_start_all_sessions_changed(int)));
@@ -831,6 +841,13 @@ void Settings::on_general_save_with_setup_changed(int state)
 {
 	GlobalSettings settings;
 	settings.setValue(GlobalSettings::Key_General_SaveWithSetup, state ? true : false);
+}
+
+void Settings::on_general_keep_filtered_only_changed(int state)
+{
+	GlobalSettings settings;
+	settings.setValue(GlobalSettings::Key_General_KeepFilteredOnly,
+		state ? true : false);
 }
 
 void Settings::on_general_start_all_sessions_changed(int state)

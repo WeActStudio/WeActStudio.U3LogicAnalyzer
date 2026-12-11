@@ -946,6 +946,16 @@ Please check the device connection and firmware file.</source>
         <translation>将会话设置与 .sr文件一起保存</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp" line="370"/>
+        <source>Keep &amp;filtered samples only</source>
+        <translation>仅保留&amp;滤波后的样本</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp" line="375"/>
+        <source>Store the samples with the filter already applied and keep no raw ones. The filter width can no longer be changed once the capture is done, and a file exported from it carries the filtered samples as well.</source>
+        <translation>按已应用的滤波结果保存样本，不再保留原始样本。采集结束后无法再更改滤波宽度，导出的文件同样只包含滤波后的样本。</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="386"/>
         <source>Trace View</source>
         <translation>采集视图</translation>
@@ -2808,6 +2818,10 @@ Reinstall the application to restore it.</source>
     <message>
         <source>Pulses of this many samples or shorter are suppressed. Edges keep their position.</source>
         <translation>持续时间不超过该采样点数的脉冲将被抑制。边沿位置保持不变。</translation>
+    </message>
+    <message>
+        <source>Pulses of this many samples or shorter are suppressed, for the next capture. The data on screen keeps the widths it was taken with.</source>
+        <translation>持续时间不超过该采样点数的脉冲将被抑制，该设置对下次采集生效。屏幕上的数据仍沿用采集时使用的宽度。</translation>
     </message>
     <message>
         <location filename="../pv/views/trace/logicsignal.cpp" line="773"/>
