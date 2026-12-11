@@ -75,7 +75,10 @@ public:
 			return nullptr;
 
 		QKeySequenceEdit *editor = new QKeySequenceEdit(parent);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+		/* Qt 5 records a fixed number of keys and has no say in it. */
 		editor->setMaximumSequenceLength(1);
+#endif
 
 		return editor;
 	}
