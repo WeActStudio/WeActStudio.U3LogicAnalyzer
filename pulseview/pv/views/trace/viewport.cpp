@@ -34,6 +34,7 @@
 
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QNativeGestureEvent>
 #include <QScreen>
 #include <QWindow>
 
@@ -382,13 +383,29 @@ void Viewport::wheelEvent(QWheelEvent *event)
 	assert(event);
 
 	const QPoint angle_delta = event->angleDelta();
+	const QPoint pixel_delta = event->pixelDelta();
 
-	if (angle_delta.y() != 0) {
+	/*
+	 * A touchpad does not turn a wheel. Two fingers sliding arrive with
+	 * pixel deltas, and a pinch arrives as the control key plus a wheel
+	 * event; reading both as wheel turns would move the wave when the hand
+	 * means to magnify it. The mouse keeps the mapping it always had: a
+	 * bare wheel zooms, the control key zooms as well, and the shift key
+	 * scrolls the channels. The old control key scroll is what a pinch now
+	 * needs, hence the move to shift.
+	 */
+	const bool touchpad = !pixel_delta.isNull();
+
+	if (touchpad && !(event->modifiers() & Qt::ControlModifier)) {
+		const double scale = view_.scale();
+
+		view_.set_scale_offset(scale,
+			view_.offset() - pixel_delta.x() * scale);
+	} else if (angle_delta.y() != 0) {
 		const int delta = angle_delta.y();
 
-		if (event->modifiers() & Qt::ControlModifier) {
-			// Vertical scrolling with the control key pressed
-			// is intrepretted as vertical scrolling
+		if (event->modifiers() & Qt::ShiftModifier) {
+			// The shift key scrolls the channels up and down
 			view_.set_v_offset(-view_.owner_visual_v_offset() -
 				(delta * height()) / (8 * 120));
 		} else {
@@ -425,6 +442,37 @@ void Viewport::wheelEvent(QWheelEvent *event)
 	}
 
 	event->accept();
+}
+
+bool Viewport::event(QEvent *event)
+{
+	if (event->type() == QEvent::NativeGesture) {
+		QNativeGestureEvent *gesture =
+			static_cast<QNativeGestureEvent *>(event);
+
+		if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+			/*
+			 * The system reports a fraction of the current scale, while
+			 * View::zoom takes steps of 1.2 per unit. Converting one into
+			 * the other keeps a pinch and a wheel turn agreeing on what a
+			 * given amount of magnification means.
+			 */
+			const double factor = 1.0 + gesture->value();
+
+			if (factor > 0.0) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+				const int x = (int)gesture->position().x();
+#else
+				const int x = gesture->pos().x();
+#endif
+				view_.zoom(std::log(factor) / std::log(1.2), x);
+			}
+
+			return true;
+		}
+	}
+
+	return QWidget::event(event);
 }
 
 void Viewport::on_setting_changed(const QString &key, const QVariant &value)

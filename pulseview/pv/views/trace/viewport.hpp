@@ -126,6 +126,12 @@ private:
 
 	void wheelEvent(QWheelEvent *event);
 
+	/**
+	 * Catches the system's own trackpad gestures, which arrive as native
+	 * gesture events rather than as wheel events.
+	 */
+	bool event(QEvent *event);
+
 	void on_setting_changed(const QString &key, const QVariant &value);
 private:
 	boost::optional<pv::util::Timestamp> drag_offset_;
