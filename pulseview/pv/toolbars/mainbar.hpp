@@ -319,7 +319,21 @@ private:
 	void update_sample_rate_selector();
 	void update_sample_rate_selector_value();
 	void update_sample_count_selector();
-	void update_device_config_widgets();
+	/* Reports what the configured capture would take, in the lower right
+	 * corner of the view. Informs only: see Viewport::set_memory_note(). */
+	void update_memory_note();
+
+public:
+	/* The window adds the pages up and hands the total back, because the
+	 * note is drawn against the whole machine, not one page. */
+	void set_memory_total(qint64 bytes);
+
+Q_SIGNALS:
+	/* What this page's capture would take at worst. The window adds the
+	 * pages up, because they are captured at the same time. */
+	void memory_estimate(qint64 bytes);
+
+private:	void update_device_config_widgets();
 	void commit_sample_rate();
 	void commit_sample_count(bool remember = true);
 	void commit_channel_number(uint64_t channelNum);
@@ -587,6 +601,9 @@ private:
 	 * until the dragging stops instead.
 	 */
 	QTimer *setting_save_timer_ = nullptr;
+	/* Keeps the memory note current: what the process holds changes while a
+	 * capture runs, and the note has to say so. */
+	QTimer *memory_note_timer_ = nullptr;
 	static const int SettingSaveDelayMs = 300;
 
 	/*

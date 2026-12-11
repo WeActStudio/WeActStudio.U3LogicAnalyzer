@@ -43,6 +43,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <dwmapi.h>
+#include <psapi.h>
 #endif
 
 #include <QAbstractNativeEventFilter>
@@ -823,6 +824,62 @@ uint64_t available_memory()
 		return (uint64_t)si.freeram * si.mem_unit;
 
 	return 0;
+#endif
+}
+
+uint64_t process_memory()
+{
+#ifdef _WIN32
+	/*
+	 * psapi is not part of the default link set, and the same call has been
+	 * exported from kernel32 since Windows 7 under a K32 name, so look it up
+	 * rather than add a library to every build.
+	 */
+	typedef BOOL (WINAPI *ProcessMemoryFn)(HANDLE,
+		PPROCESS_MEMORY_COUNTERS, DWORD);
+
+	HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+	ProcessMemoryFn get_process_memory = kernel
+		? (ProcessMemoryFn)(void *)GetProcAddress(kernel,
+			"K32GetProcessMemoryInfo")
+		: nullptr;
+
+	if (!get_process_memory)
+		return 0;
+
+	PROCESS_MEMORY_COUNTERS counters;
+	counters.cb = sizeof(counters);
+
+	if (!get_process_memory(GetCurrentProcess(), &counters,
+			sizeof(counters)))
+		return 0;
+
+	return (uint64_t)counters.WorkingSetSize;
+#elif defined(__APPLE__)
+	mach_task_basic_info_data_t info;
+	mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+
+	if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+			(task_info_t)&info, &count) != KERN_SUCCESS)
+		return 0;
+
+	return (uint64_t)info.resident_size;
+#else
+	FILE *status = fopen("/proc/self/status", "r");
+
+	if (!status)
+		return 0;
+
+	char line[256];
+	uint64_t resident_kb = 0;
+
+	while (fgets(line, sizeof(line), status)) {
+		if (sscanf(line, "VmRSS: %llu kB", &resident_kb) == 1)
+			break;
+	}
+
+	fclose(status);
+	return resident_kb * 1024;
 #endif
 }
 

@@ -363,6 +363,25 @@ void Viewport::paintEvent(QPaintEvent*)
         p.drawText(measure4_rect, Qt::AlignRight | Qt::AlignVCenter, tr("Duty Cycle: ") + duty_cycle_ + " ");
     }
 
+    if (!memory_note_.isEmpty()) {
+        QFont note_font = font();
+        note_font.setPointSizeF(note_font.pointSizeF() * 0.85);
+        p.setFont(note_font);
+        p.setPen(memory_note_over_
+            ? QColor(0xC0, 0x30, 0x30)
+            : (settings.current_theme_is_dark() ? QColor(0xB4, 0xB4, 0xB4)
+                                                : QColor(0x60, 0x60, 0x60)));
+
+        const QFontMetrics metrics(note_font);
+        const int note_width = metrics.boundingRect(memory_note_).width();
+        const int note_height = metrics.height();
+
+        p.drawText(QRect(width() - note_width - 8,
+                         height() - note_height - 5,
+                         note_width, note_height),
+                   Qt::AlignRight | Qt::AlignVCenter, memory_note_);
+    }
+
     p.end(); // Call end() only once, at the end of the function
 }
 
@@ -376,6 +395,16 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent *event)
 	// 	view_.zoom(-2.0, event->x());
 	bezier_start_ = QPointF(0,0);
 	add_rule_flag(event);
+}
+
+void Viewport::set_memory_note(const QString &text, bool over)
+{
+	if (memory_note_ == text && memory_note_over_ == over)
+		return;
+
+	memory_note_ = text;
+	memory_note_over_ = over;
+	update();
 }
 
 void Viewport::wheelEvent(QWheelEvent *event)
@@ -445,8 +474,7 @@ void Viewport::wheelEvent(QWheelEvent *event)
 }
 
 bool Viewport::event(QEvent *event)
-{
-	if (event->type() == QEvent::NativeGesture) {
+{	if (event->type() == QEvent::NativeGesture) {
 		QNativeGestureEvent *gesture =
 			static_cast<QNativeGestureEvent *>(event);
 

@@ -300,6 +300,13 @@ void show_message(QWidget *parent, const QString &title, const QString &text,
 uint64_t available_memory();
 
 /**
+ * What this process holds in physical memory right now, in bytes.
+ *
+ * @return the resident size in bytes, or 0 when the platform has no answer
+ */
+uint64_t process_memory();
+
+/**
  * The udev rule files the application ships that are not installed yet.
  *
  * Without them the /dev/bus/usb nodes stay owned by root and libusb_open()

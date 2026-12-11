@@ -77,6 +77,7 @@
 #include "../../../libsigrok/src/hardware/wch-ch32h417-libusb/libusb_wrapper.h"
 #include <pv/util.hpp>
 #include <pv/views/trace/view.hpp>
+#include <pv/views/trace/viewport.hpp>
 #include <pv/widgets/exportmenu.hpp>
 #include <pv/widgets/importmenu.hpp>
 #include "../dialogs/iapdialog.hpp"
@@ -814,6 +815,12 @@ namespace pv
 					this, SLOT(on_sample_rate_changed()));
 
 			sample_count_.show_min_max_step(0, UINT64_MAX, 1);
+
+			memory_note_timer_ = new QTimer(this);
+			memory_note_timer_->setInterval(1000);
+			connect(memory_note_timer_, &QTimer::timeout,
+				this, [this]() { update_memory_note(); });
+			memory_note_timer_->start();
 
 			set_capture_state(pv::Session::Stopped);
 
@@ -1871,6 +1878,8 @@ namespace pv
 				}
 			}
 			updating_sample_count_ = false;
+
+			update_memory_note();
 
 			// If we show the default rate then make sure the device uses the same
 			if (default_count_set)
@@ -3853,12 +3862,83 @@ namespace pv
 		{
 			if (!updating_sample_count_)
 				commit_sample_count();
+
+			update_memory_note();
 		}
 
 		void MainBar::on_sample_rate_changed()
 		{
 			if (!updating_sample_rate_)
 				commit_sample_rate();
+
+			update_memory_note();
+		}
+
+		void MainBar::update_memory_note()
+		{
+			pv::views::trace::View *trace_view = this->view();
+
+			if (!trace_view || !trace_view->viewport())
+				return;
+
+			/*
+			 * What the capture would take at worst: one buffer per copy plus
+			 * the mip map and what the process already holds. A signal that
+			 * holds its level costs a fraction of that through the shared
+			 * blocks, which is why this is a warning and not a limit.
+			 */
+			const uint64_t rate = sample_rate_.get_current_data(
+				sample_rate_.get_current_index());
+			const uint64_t time_units = sample_count_.get_current_data(
+				sample_count_.get_current_index());
+			const double samples = (double)time_units / 10000.0 * (double)rate;
+
+			if (samples <= 0.0) {
+				trace_view->viewport()->set_memory_note(QString(), false);
+				return;
+			}
+
+			GlobalSettings settings;
+			const bool one_copy = settings.value(
+				GlobalSettings::Key_General_KeepFilteredOnly).toBool();
+			const double bytes_per_sample = channel_number_ > 8 ? 2.0 : 1.0;
+			const double copies = one_copy ? 1.0 : 2.0;
+			const double needed = samples * bytes_per_sample * copies * 1.15;
+
+			/*
+			 * The window adds the pages up: they capture at the same time,
+			 * so what one page needs is only part of the answer. It writes
+			 * the text as well, into the one label the tab row has.
+			 */
+			Q_EMIT memory_estimate((qint64)needed);
+		}
+
+		void MainBar::set_memory_total(qint64 bytes)
+		{
+			pv::views::trace::View *trace_view = this->view();
+
+			if (!trace_view || !trace_view->viewport())
+				return;
+
+			const double gb = 1024.0 * 1024.0 * 1024.0;
+			const double needed_gb = (double)bytes / gb;
+			const double used_gb = (double)util::process_memory() / gb;
+			const double free_bytes = (double)util::available_memory();
+			const double free_gb = free_bytes / gb;
+
+			QString note;
+			if (free_gb <= 0.0)
+				note = tr("Now %1 GB, worst case %2 GB")
+					.arg(used_gb, 0, 'f', 1)
+					.arg(needed_gb, 0, 'f', 1);
+			else
+				note = tr("Now %1 GB, worst case %2 GB, %3 GB free")
+					.arg(used_gb, 0, 'f', 1)
+					.arg(needed_gb, 0, 'f', 1)
+					.arg(free_gb, 0, 'f', 1);
+
+			trace_view->viewport()->set_memory_note(note,
+				free_bytes > 0.0 && (double)bytes > free_bytes * 0.8);
 		}
 
 		void MainBar::on_config_changed()

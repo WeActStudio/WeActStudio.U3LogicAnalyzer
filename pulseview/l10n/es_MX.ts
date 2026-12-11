@@ -1665,6 +1665,14 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Now %1 GB, worst case %2 GB</source>
+        <translation>Ahora %1 GB, en el peor caso %2 GB</translation>
+    </message>
+    <message>
+        <source>Now %1 GB, worst case %2 GB, %3 GB free</source>
+        <translation>Ahora %1 GB, en el peor caso %2 GB, %3 GB libres</translation>
+    </message>
+    <message>
         <source>Open-source logic analyzer built on sigrok and PulseView</source>
         <translation>Analizador lógico de código abierto basado en sigrok y PulseView</translation>
     </message>

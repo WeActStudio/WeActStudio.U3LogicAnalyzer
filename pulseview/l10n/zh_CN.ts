@@ -1674,6 +1674,14 @@ Please check the device connection and firmware file.</source>
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Now %1 GB, worst case %2 GB</source>
+        <translation>当前 %1 GB，预计 %2 GB</translation>
+    </message>
+    <message>
+        <source>Now %1 GB, worst case %2 GB, %3 GB free</source>
+        <translation>当前 %1 GB，预计 %2 GB，可用 %3 GB</translation>
+    </message>
+    <message>
         <source>Open-source logic analyzer built on sigrok and PulseView</source>
         <translation>基于 sigrok 与 PulseView 构建的开源逻辑分析仪</translation>
     </message>

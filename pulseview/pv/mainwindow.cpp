@@ -50,6 +50,7 @@
 #include <QHBoxLayout>
 #include <QDialog>
 #include <QLabel>
+#include <QStatusBar>
 #include <QPushButton>
 #include <QSet>
 #include <QTabBar>
@@ -781,6 +782,9 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 			main_bar = make_shared<MainBar>(session, this, tv);
 			dock_main->addToolBar(main_bar.get());
 			main_bar->setMovable(false);
+
+			connect(main_bar.get(), SIGNAL(memory_estimate(qint64)),
+				this, SLOT(on_memory_estimate(qint64)));
 			connect(main_bar.get(), SIGNAL(device_attached()), this, SLOT(on_device_attached()));
 			connect(main_bar.get(), SIGNAL(devices_went_offline(QStringList)),
 				this, SLOT(on_devices_went_offline(QStringList)), Qt::QueuedConnection);
@@ -4126,6 +4130,33 @@ void MainWindow::on_session_device_changed()
 		return;
 
 	update_acq_button(session);
+}
+
+void MainWindow::on_memory_estimate(qint64 bytes)
+{
+	QObject *source = sender();
+
+	if (!source)
+		return;
+
+	memory_estimates_[source] = bytes;
+
+	qint64 total = 0;
+	for (auto it = memory_estimates_.constBegin();
+		 it != memory_estimates_.constEnd(); ++it)
+		total += it.value();
+
+	/*
+	 * Every page is told the same total: a page that is not on screen keeps
+	 * its own number and shows it the moment it comes back.
+	 */
+	for (auto it = memory_estimates_.constBegin();
+		 it != memory_estimates_.constEnd(); ++it) {
+		auto *bar = qobject_cast<toolbars::MainBar *>(it.key());
+
+		if (bar)
+			bar->set_memory_total(total);
+	}
 }
 
 void MainWindow::on_session_capture_state_changed(int state)

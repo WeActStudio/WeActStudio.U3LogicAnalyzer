@@ -126,6 +126,16 @@ private:
 
 	void wheelEvent(QWheelEvent *event);
 
+public:
+	/**
+	 * Shows what the capture as configured would cost in memory, in the
+	 * lower right corner. \a over marks it as more than the machine has
+	 * free; the note informs and never stops a capture, because a signal
+	 * that holds its level needs far less than the worst case it names.
+	 */
+	void set_memory_note(const QString &text, bool over);
+
+private:
 	/**
 	 * Catches the system's own trackpad gestures, which arrive as native
 	 * gesture events rather than as wheel events.
@@ -142,6 +152,9 @@ private:
 	double pinch_offset1_;
 	bool pinch_zoom_active_;
 	QPointF measure_start_, measure_mid_, measure_end_;
+
+	QString memory_note_;
+	bool memory_note_over_ = false;
 	
 
 public:

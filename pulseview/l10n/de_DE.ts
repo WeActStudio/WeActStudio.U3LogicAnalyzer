@@ -1674,6 +1674,14 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Now %1 GB, worst case %2 GB</source>
+        <translation>Jetzt %1 GB, schlimmstenfalls %2 GB</translation>
+    </message>
+    <message>
+        <source>Now %1 GB, worst case %2 GB, %3 GB free</source>
+        <translation>Jetzt %1 GB, schlimmstenfalls %2 GB, %3 GB frei</translation>
+    </message>
+    <message>
         <source>Open-source logic analyzer built on sigrok and PulseView</source>
         <translation>Open-Source-Logikanalysator auf Basis von sigrok und PulseView</translation>
     </message>

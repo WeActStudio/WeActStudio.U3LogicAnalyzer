@@ -337,6 +337,9 @@ private Q_SLOTS:
 	void on_session_name_changed();
 	void on_session_device_changed();
 	void on_session_capture_state_changed(int state);
+	/* One page's worst case; the pages are added up here, since they are
+	 * captured at the same time and share one machine. */
+	void on_memory_estimate(qint64 bytes);
 
 	/* A width change re-filters the stored capture; these put the cover up,
 	 * move it along and take it down again. */
@@ -437,6 +440,8 @@ private:
 	QToolButton *run_stop_button_, *settings_button_;
 	QCheckBox* repeat_acquisition_button_;
 	QTabWidget session_selector_;
+	/* What each page said its capture would need. */
+	QHash<QObject *, qint64> memory_estimates_;
 	/* The editor an exported page is renamed with, and the page it is on. */
 	QLineEdit *tab_rename_edit_ = nullptr;
 	shared_ptr<Session> tab_rename_session_;
