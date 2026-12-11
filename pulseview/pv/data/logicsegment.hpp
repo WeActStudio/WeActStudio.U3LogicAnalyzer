@@ -25,8 +25,11 @@
 
 #include "segment.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstring>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include <QObject>
@@ -34,6 +37,7 @@
 #include <libsigrok/logic_filter.h>
 
 using std::enable_shared_from_this;
+using std::min;
 using std::pair;
 using std::shared_ptr;
 using std::vector;
@@ -53,6 +57,203 @@ struct LongPulses;
 namespace pv {
 namespace data {
 class Logic;
+
+/*
+ * The filtered stream is a second copy of the capture. A vector grown a slice
+ * at a time ends up with a capacity close to twice the data it holds, and
+ * every growth copies everything that came before; on a long capture the
+ * unused tail alone is several hundred megabytes. Fixed size blocks keep the
+ * footprint at the data plus part of one block, and appending never touches
+ * the blocks that are already full.
+ *
+ * A block that turned out to hold a single level is dropped and shared with
+ * every other such block, which is what Segment does for the raw samples. An
+ * idle input then costs a few megabytes for either copy instead of a gigabyte
+ * each: without this the filtered copy was the only part of the capture that
+ * kept a full buffer.
+ */
+class FilteredBuffer
+{
+public:
+	~FilteredBuffer()
+	{
+		clear();
+	}
+
+	void clear()
+	{
+		blocks_.clear();
+		samples_ = 0;
+		shared_ = 0;
+	}
+
+	uint64_t samples() const { return samples_; }
+
+	void append(const uint8_t *src, uint64_t count, unsigned int unit_size)
+	{
+		while (count) {
+			const uint64_t block = samples_ >> kBlockShift;
+			const uint64_t offset = samples_ & kBlockMask;
+			const uint64_t n = min(count, kBlockSamples - offset);
+			uint8_t *p = writable_block(block, unit_size);
+
+			memcpy(p + (size_t)(offset * unit_size), src,
+				(size_t)(n * unit_size));
+			src += (size_t)(n * unit_size);
+			count -= n;
+			samples_ += n;
+
+			/* Only a full block can be judged; a partial one is
+			 * still being written. */
+			if (offset + n == kBlockSamples) {
+				share_if_uniform(block, unit_size);
+				share_with_previous(block, unit_size);
+			}
+		}
+	}
+
+	/* Makes room for count samples; the contents are left undefined. */
+	void grow_to(uint64_t count, unsigned int unit_size)
+	{
+		while (samples_ < count) {
+			const uint64_t block = samples_ >> kBlockShift;
+			const uint64_t offset = samples_ & kBlockMask;
+
+			writable_block(block, unit_size);
+			samples_ += min(count - samples_, kBlockSamples - offset);
+		}
+	}
+
+	uint8_t *at(uint64_t index, unsigned int unit_size)
+	{
+		return blocks_[(size_t)(index >> kBlockShift)].get() +
+			(size_t)((index & kBlockMask) * unit_size);
+	}
+
+	/*
+	 * The continuous run that starts at index, and how many samples it
+	 * holds. A read longer than that continues with the next run.
+	 */
+	const uint8_t *run(uint64_t index, unsigned int unit_size,
+		uint64_t *avail) const
+	{
+		const uint64_t block = index >> kBlockShift;
+
+		if (block >= blocks_.size())
+			return nullptr;
+
+		const uint8_t *p = blocks_[(size_t)block].get();
+
+		if (!p)
+			return nullptr;
+
+		const uint64_t offset = index & kBlockMask;
+		const uint64_t in_block = min(kBlockSamples,
+			samples_ - (block << kBlockShift));
+
+		*avail = in_block - offset;
+		return p + (size_t)(offset * unit_size);
+	}
+
+private:
+	static const uint64_t kBlockShift = 20;  // One million samples per block
+	static const uint64_t kBlockSamples = 1ull << kBlockShift;
+	static const uint64_t kBlockMask = kBlockSamples - 1;
+
+	uint8_t *writable_block(uint64_t block, unsigned int unit_size)
+	{
+		if (block == blocks_.size()) {
+			const size_t bytes = (size_t)(kBlockSamples * unit_size);
+
+			blocks_.push_back(std::shared_ptr<uint8_t>(
+				new uint8_t[bytes], std::default_delete<uint8_t[]>()));
+		}
+
+		return blocks_[(size_t)block].get();
+	}
+
+	std::shared_ptr<uint8_t> &shared_block(uint8_t fill, unsigned int unit_size)
+	{
+		const size_t bytes = (size_t)(kBlockSamples * unit_size);
+		std::shared_ptr<uint8_t> &p = fill ? one_ : zero_;
+		size_t &size = fill ? one_size_ : zero_size_;
+
+		if (!p || size != bytes) {
+			p = std::shared_ptr<uint8_t>(new uint8_t[bytes],
+				std::default_delete<uint8_t[]>());
+			memset(p.get(), fill ? 0xFF : 0x00, bytes);
+			size = bytes;
+		}
+
+		return p;
+	}
+
+	/*
+	 * Drops a block that holds one level and points it at a shared one.
+	 * Eight bytes at a time: the scan runs over the whole capture on an
+	 * idle input, and a byte loop there costs a noticeable slice of the
+	 * capture time.
+	 */
+	void share_if_uniform(uint64_t block, unsigned int unit_size)
+	{
+		uint8_t *p = blocks_[(size_t)block].get();
+		const uint8_t first = p[0];
+
+		if (first != 0x00 && first != 0xFF)
+			return;
+
+		const uint64_t word = (first == 0xFF) ? ~0ull : 0ull;
+		const size_t bytes = (size_t)(kBlockSamples * unit_size);
+
+		for (size_t i = 0; i + 8 <= bytes; i += 8) {
+			uint64_t v;
+
+			memcpy(&v, p + i, 8);
+			if (v != word)
+				return;
+		}
+
+		blocks_[(size_t)block] = shared_block(first, unit_size);
+		shared_++;
+	}
+
+	/*
+	 * An idle bus repeats the same block over and over. Holding one copy of
+	 * a run that does not change costs a comparison per block and removes
+	 * that repetition from memory; without it the filtered copy was the one
+	 * part of the capture that never got deduplicated, which is why it could
+	 * be twice the size of the raw side for the same samples.
+	 */
+	void share_with_previous(uint64_t block, unsigned int unit_size)
+	{
+		if (!block)
+			return;
+
+		std::shared_ptr<uint8_t> &prev = blocks_[(size_t)(block - 1)];
+		std::shared_ptr<uint8_t> &cur = blocks_[(size_t)block];
+
+		if (prev == cur)
+			return;
+
+		if (memcmp(prev.get(), cur.get(),
+			(size_t)(kBlockSamples * unit_size)) == 0) {
+			cur = prev;
+			shared_++;
+		}
+	}
+
+	vector<std::shared_ptr<uint8_t> > blocks_;
+	std::shared_ptr<uint8_t> zero_;
+	std::shared_ptr<uint8_t> one_;
+	size_t zero_size_ = 0;
+	size_t one_size_ = 0;
+	uint64_t samples_ = 0;
+	uint64_t shared_ = 0;
+
+public:
+	uint64_t block_count() const { return blocks_.size(); }
+	uint64_t shared_blocks() const { return shared_; }
+};
 
 class LogicSegment : public Segment, public enable_shared_from_this<LogicSegment>
 {
@@ -127,6 +328,15 @@ public:
 	void set_filter_widths(const uint8_t *widths, unsigned int channels);
 	bool has_filter() const;
 	unsigned int filter_width(unsigned int channel) const;
+
+	/**
+	 * Whether the samples this segment is fed already carry the filter.
+	 * Set before the capture starts: the driver then hands out the filtered
+	 * stream, and keeping a second filtered copy beside it would double the
+	 * memory for a result that is already there. The widths still answer
+	 * what was applied, so the panel can show them.
+	 */
+	void set_input_filtered(bool on);
 
 	/**
 	 * Told 0..100 while a width change rebuilds the data. Runs on the thread
@@ -256,8 +466,11 @@ private:
 	std::array<uint8_t, SR_LOGIC_FILTER_MAX_CHANNELS> filter_width_{};
 	unsigned int filter_channels_ = 0;
 	uint16_t filter_active_ = 0;
+	/* The samples arrive filtered, so filter_active_ stays 0 and no copy is
+	 * built. Only the widths are kept, to answer what was applied. */
+	bool input_filtered_ = false;
 	struct sr_logic_filter_state filter_state_;
-	std::vector<uint8_t> filtered_;
+	FilteredBuffer filtered_;
 	uint64_t filtered_samples_ = 0;
 };
 

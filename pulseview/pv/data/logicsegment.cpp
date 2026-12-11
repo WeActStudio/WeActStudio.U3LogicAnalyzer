@@ -517,6 +517,22 @@ unsigned int LogicSegment::filter_width(unsigned int channel) const
 	return channel < SR_LOGIC_FILTER_MAX_CHANNELS ? filter_width_[channel] : 0;
 }
 
+void LogicSegment::set_input_filtered(bool on)
+{
+	lock_guard<recursive_mutex> lock(mutex_);
+
+	input_filtered_ = on;
+
+	if (!on)
+		return;
+
+	/* Whatever was filtered before belongs to a capture that kept raw
+	 * samples; this segment has none of them. */
+	filtered_.clear();
+	filtered_samples_ = 0;
+	filter_active_ = 0;
+}
+
 void LogicSegment::set_filter_widths(const uint8_t *widths, unsigned int channels)
 {
 	lock_guard<recursive_mutex> lock(mutex_);
@@ -547,7 +563,15 @@ void LogicSegment::set_filter_widths(const uint8_t *widths, unsigned int channel
 			active |= (uint16_t)(1u << i);
 	}
 
-	filter_active_ = active;
+	filter_active_ = input_filtered_ ? 0 : active;
+
+	/*
+	 * The data already carries the widths, so there is nothing to rebuild and
+	 * no copy to keep. Only the stored widths change, to answer what the
+	 * capture was taken with.
+	 */
+	if (input_filtered_)
+		return;
 
 	if (!changed)
 		return;
@@ -556,7 +580,7 @@ void LogicSegment::set_filter_widths(const uint8_t *widths, unsigned int channel
 	 * Everything filtered so far was judged with the old widths. Rebuilding
 	 * is what makes a width change show up on data that is already there.
 	 */
-	std::vector<uint8_t>().swap(filtered_);
+	filtered_.clear();
 	filtered_samples_ = 0;
 	sr_logic_filter_reset(&filter_state_, filter_width_.data(), filter_channels_,
 		unit_size_);
@@ -586,9 +610,33 @@ void LogicSegment::get_samples_filtered(uint64_t start_sample, uint64_t count,
 	const uint64_t done = min(count, filtered_samples_ > start_sample
 		? filtered_samples_ - start_sample : 0);
 
-	if (done)
-		memcpy(dest, filtered_.data() + (size_t)(start_sample * unit_size_),
-			(size_t)(done * unit_size_));
+	if (done) {
+		uint64_t left = done;
+		uint64_t index = start_sample;
+		uint8_t *dest_ptr = dest;
+
+		while (left) {
+			uint64_t avail = 0;
+			const uint8_t *src = filtered_.run(index, unit_size_, &avail);
+
+			/*
+			 * The store is expected to cover everything it reports as
+			 * settled; falling back to the raw samples keeps a caller
+			 * from reading past what was copied instead of seeing a hole.
+			 */
+			if (!src || !avail) {
+				get_raw_samples(index, left, dest_ptr);
+				break;
+			}
+
+			const uint64_t n = min(left, avail);
+
+			memcpy(dest_ptr, src, (size_t)(n * unit_size_));
+			dest_ptr += n * unit_size_;
+			index += n;
+			left -= n;
+		}
+	}
 	if (done < count)
 		get_raw_samples(start_sample + done, count - done,
 			dest + (size_t)(done * unit_size_));
@@ -612,9 +660,6 @@ void LogicSegment::advance_filter_locked()
 		return;
 
 	const uint64_t count = sample_count_ - from;
-	const size_t base = filtered_samples_ * us;
-
-	filtered_.resize(base + (size_t)(count * us));
 
 	/*
 	 * get_raw_samples() hands back one sample per unit_size bytes even for
@@ -625,9 +670,16 @@ void LogicSegment::advance_filter_locked()
 	 * for seconds on the GUI thread, and a single call would keep the
 	 * progress bar at zero for all of it. The filter carries its state
 	 * across calls by design, so slicing changes nothing but the timing.
+	 *
+	 * The filter writes into a slice sized scratch buffer and the settled
+	 * samples are then copied into the block store: its output runs behind
+	 * its input by the lag, so a continuous destination pointer cannot be
+	 * assumed to line up with a block boundary.
 	 */
 	const uint64_t slice = 1u << 20;
-	std::vector<uint8_t> raw((size_t)(min(slice, count) * us));
+	const size_t scratch = (size_t)(min(slice, count) * us);
+	std::vector<uint8_t> raw(scratch);
+	std::vector<uint8_t> out(scratch);
 
 	for (uint64_t done = 0; done < count; ) {
 		const uint64_t part = min(slice, count - done);
@@ -635,16 +687,16 @@ void LogicSegment::advance_filter_locked()
 		get_raw_samples(from + done, part, raw.data());
 
 		const uint64_t written = sr_logic_filter_transform(&filter_state_,
-			raw.data(), filtered_.data() + (size_t)(filtered_samples_ * us),
-			part, us);
+			raw.data(), out.data(), part, us);
+
+		if (written)
+			filtered_.append(out.data(), written, us);
 
 		filtered_samples_ += written;
 		done += part;
 
 		report_progress((int)(done * kFilterShare / count));
 	}
-
-	filtered_.resize((size_t)(filtered_samples_ * us));
 }
 
 void LogicSegment::finalize_filter_locked()
@@ -669,7 +721,7 @@ void LogicSegment::finalize_filter_locked()
 	const uint64_t base = filtered_samples_;
 	const uint64_t missing = sample_count_ - base;
 
-	filtered_.resize((size_t)(sample_count_ * us));
+	filtered_.grow_to(sample_count_, us);
 
 	std::vector<uint8_t> tail((size_t)(missing * us));
 	get_raw_samples(base, missing, tail.data());
@@ -702,14 +754,14 @@ void LogicSegment::finalize_filter_locked()
 				out = (out & ~bit) | ((uint64_t)filter_state_.last_y & bit);
 		}
 
-		pack_sample(filtered_.data() + (size_t)((base + i) * us), out);
+		pack_sample(filtered_.at(base + i, us), out);
 	}
 	filtered_samples_ = sample_count_;
 }
 
 void LogicSegment::rebuild_filter_locked()
 {
-	std::vector<uint8_t>().swap(filtered_);
+	filtered_.clear();
 	filtered_samples_ = 0;
 	sr_logic_filter_reset(&filter_state_, filter_width_.data(), filter_channels_,
 		unit_size_);
@@ -775,11 +827,16 @@ bool LogicSegment::is_range_constant(uint64_t start, uint64_t count) const
 	 * map has dropped would still make the range look busy.
 	 */
 	auto read_level = [this](uint64_t index, uint8_t *buf) {
-		if (filter_active_ && index < filtered_samples_)
-			memcpy(buf, filtered_.data() + (size_t)(index * unit_size_),
-				unit_size_);
-		else
-			get_raw_samples(index, 1, buf);
+		if (filter_active_ && index < filtered_samples_) {
+			uint64_t avail = 0;
+			const uint8_t *p = filtered_.run(index, unit_size_, &avail);
+
+			if (p && avail) {
+				memcpy(buf, p, unit_size_);
+				return;
+			}
+		}
+		get_raw_samples(index, 1, buf);
 	};
 
 	// Range of fully-aligned mip-map blocks
@@ -1462,23 +1519,60 @@ void LogicSegment::advance_mipmap_from_filtered_locked(int pct_from, int pct_to)
 	 */
 	uint16_t prev = 0;
 
-	if (prev_length)
-		prev = (uint16_t)unpack_sample(filtered_.data() +
-			(size_t)((prev_length * MipMapScaleFactor - 1) * unit_size_));
+	if (prev_length) {
+		uint64_t avail = 0;
+		const uint8_t *p = filtered_.run(
+			prev_length * MipMapScaleFactor - 1, unit_size_, &avail);
+
+		prev = (p && avail) ? (uint16_t)unpack_sample(p) : 0;
+	}
 
 	const uint64_t span = new_length - prev_length;
 	int reported = pct_from;
 
 	for (uint64_t i = prev_length; i < new_length; i++) {
+		const uint64_t first = i * MipMapScaleFactor;
+		uint64_t avail = 0;
+		const uint8_t *block = filtered_.run(first, unit_size_, &avail);
 		uint16_t accumulator = 0;
 
-		for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
-			const uint16_t sample = (uint16_t)unpack_sample(
-				filtered_.data() + (size_t)((i * MipMapScaleFactor + k) *
-				unit_size_));
-			accumulator = (uint16_t)(accumulator | (prev ^ sample));
-			prev = sample;
+		/*
+		 * The sixteen samples of one entry are laid out as plain 8 or 16
+		 * bit values for the two layouts this device produces, and reading
+		 * them through unpack_sample() costs a switch per sample on the
+		 * loop that walks the whole capture. The generic path stays for
+		 * the wider layouts and for the entry that straddles a block
+		 * boundary, which is at most one per million samples.
+		 */
+		if (block && avail >= MipMapScaleFactor && unit_size_ == 2) {
+			for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
+				uint16_t s;
+
+				memcpy(&s, block + (size_t)k * 2, 2);
+				accumulator = (uint16_t)(accumulator | (prev ^ s));
+				prev = s;
+			}
+		} else if (block && avail >= MipMapScaleFactor && unit_size_ == 1) {
+			for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
+				const uint16_t s = block[k];
+
+				accumulator = (uint16_t)(accumulator | (prev ^ s));
+				prev = s;
+			}
+		} else {
+			for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
+				const uint64_t index = first + k;
+				uint64_t one = 0;
+				const uint8_t *p = index < filtered_samples_
+					? filtered_.run(index, unit_size_, &one) : nullptr;
+				const uint16_t s = (p && one)
+					? (uint16_t)unpack_sample(p) : 0;
+
+				accumulator = (uint16_t)(accumulator | (prev ^ s));
+				prev = s;
+			}
 		}
+
 		pack_sample((uint8_t*)m0.data + (size_t)(i * unit_size_),
 			accumulator);
 
@@ -1765,9 +1859,13 @@ uint64_t LogicSegment::get_unpacked_sample(uint64_t index) const
 	 * the level the previous settled sample had.
 	 */
 	if (filter_active_ && index < filtered_samples_) {
-		memcpy(data, filtered_.data() + (size_t)(index * unit_size_),
-			unit_size_);
-		return unpack_sample(data);
+		uint64_t avail = 0;
+		const uint8_t *p = filtered_.run(index, unit_size_, &avail);
+
+		if (p && avail) {
+			memcpy(data, p, unit_size_);
+			return unpack_sample(data);
+		}
 	}
 
 	get_raw_samples(index, 1, data);
