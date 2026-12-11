@@ -104,42 +104,47 @@ static const GOptionEntry optargs[] = {
 	{"version", 'V', 0, G_OPTION_ARG_NONE, &opt_version,
 			"Show version", NULL},
 	{"list-supported", 'L', 0, G_OPTION_ARG_NONE, &opt_list_supported,
-			"List supported devices/modules/decoders", NULL},
+			"List supported devices/modules/decoders; the driver names are "
+			"the ones -d takes", NULL},
 	{"list-supported-wiki", 0, 0, G_OPTION_ARG_NONE, &opt_list_supported_wiki,
 			"List supported decoders (MediaWiki)", NULL},
 	{"loglevel", 'l', 0, G_OPTION_ARG_INT, &opt_loglevel,
-			"Set loglevel (5 is most verbose)", NULL},
+			"Set loglevel, 0 quiet to 5 most verbose", "<level>"},
 	{"driver", 'd', 0, G_OPTION_ARG_CALLBACK, &check_opt_drv,
-			"The driver to use", NULL},
+			"The driver to use; -L lists the names", "<driver>"},
 	{"config", 'c', 0, G_OPTION_ARG_STRING_ARRAY, &opt_configs,
-			"Specify device configuration options", NULL},
+			"Set a device option as key=value. Several in one argument are "
+			"separated by colons, as in samplerate=4m:filter_output=true; "
+			"repeat -c for more. The keys and the values a driver accepts "
+			"are what -d <driver> --show prints", "<key=value>[:<key=value>...]"},
 	{"input-file", 'i', 0, G_OPTION_ARG_FILENAME_ARRAY, &input_file_array,
-			"Load input from file", NULL},
+			"Load input from a file instead of a device", "<file>"},
 	{"input-format", 'I', 0, G_OPTION_ARG_CALLBACK, &check_opt_input_format,
-			"Input format", NULL},
+			"Input format; taken from the file name unless given", "<format>"},
 	{"output-file", 'o', 0, G_OPTION_ARG_FILENAME_ARRAY, &output_file_array,
-			"Save output to file", NULL},
+			"Save the output to a file; the format follows the extension "
+			"unless -O is given", "<file>"},
 	{"output-format", 'O', 0, G_OPTION_ARG_CALLBACK, &check_opt_output_format,
-			"Output format", NULL},
+			"Output format", "<format>"},
 	{"transform-module", 'T', 0, G_OPTION_ARG_CALLBACK, &check_opt_transform_module,
-			"Transform module", NULL},
+			"Transform module; only applies to an acquisition", "<module>"},
 	{"channels", 'C', 0, G_OPTION_ARG_CALLBACK, &check_opt_channels,
-			"Channels to use", NULL},
+			"Channels to use, as a comma separated list", "<channels>"},
 	{"channel-group", 'g', 0, G_OPTION_ARG_CALLBACK, &check_opt_channel_group,
-			"Channel groups", NULL},
+			"Channel groups", "<group>"},
 	{"triggers", 't', 0, G_OPTION_ARG_CALLBACK, &check_opt_triggers,
-			"Trigger configuration", NULL},
+			"Trigger configuration", "<trigger>"},
 	{"wait-trigger", 'w', 0, G_OPTION_ARG_NONE, &opt_wait_trigger,
 			"Wait for trigger", NULL},
 #ifdef HAVE_SRD
 	{"protocol-decoders", 'P', 0, G_OPTION_ARG_STRING_ARRAY, &opt_pds,
-			"Protocol decoders to run", NULL},
+			"Protocol decoders to run", "<decoder>"},
 	{"protocol-decoder-annotations", 'A', 0, G_OPTION_ARG_CALLBACK, &check_opt_pd_annotations,
-			"Protocol decoder annotation(s) to show", NULL},
+			"Protocol decoder annotation(s) to show", "<decoder[=annotation]>"},
 	{"protocol-decoder-meta", 'M', 0, G_OPTION_ARG_CALLBACK, &check_opt_pd_meta,
-			"Protocol decoder meta output to show", NULL},
+			"Protocol decoder meta output to show", "<decoder=meta>"},
 	{"protocol-decoder-binary", 'B', 0, G_OPTION_ARG_CALLBACK, &check_opt_pd_binary,
-			"Protocol decoder binary output to show", NULL},
+			"Protocol decoder binary output to show", "<decoder=binary>"},
 	{"protocol-decoder-samplenum", 0, 0, G_OPTION_ARG_NONE, &opt_pd_samplenum,
 			"Show sample numbers in decoder output", NULL},
 	{"protocol-decoder-jsontrace", 0, 0, G_OPTION_ARG_NONE, &opt_pd_jsontrace,
@@ -150,21 +155,61 @@ static const GOptionEntry optargs[] = {
 	{"dont-scan", 'D', 0, G_OPTION_ARG_NONE, &opt_dont_scan,
 			"Don't auto-scan (use -d spec only)", NULL},
 	{"show", 0, 0, G_OPTION_ARG_NONE, &opt_show,
-			"Show device/format/decoder details", NULL},
+			"Show device/format/decoder details, including the options a "
+			"driver takes", NULL},
 	{"time", 0, 0, G_OPTION_ARG_CALLBACK, &check_opt_time,
-			"How long to sample (ms)", NULL},
+			"Stop after this many milliseconds", "<milliseconds>"},
 	{"samples", 0, 0, G_OPTION_ARG_CALLBACK, &check_opt_samples,
-			"Number of samples to acquire", NULL},
+			"Stop after this many samples", "<count>"},
 	{"frames", 0, 0, G_OPTION_ARG_CALLBACK, &check_opt_frames,
-			"Number of frames to acquire", NULL},
+			"Stop after this many frames; needs --samples or --time as well",
+			"<count>"},
 	{"continuous", 0, 0, G_OPTION_ARG_NONE, &opt_continuous,
-			"Sample continuously", NULL},
+			"Sample continuously until interrupted", NULL},
 	{"get", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt_gets,
-			"Get device options only", NULL},
-	{"set", 0, 0, G_OPTION_ARG_NONE, &opt_set, "Set device options only", NULL},
-	{"list-serial", 0, 0, G_OPTION_ARG_NONE, &opt_list_serial, "List available serial/HID/BT/BLE ports", NULL},
+			"Read device options and exit", "<option>"},
+	{"set", 0, 0, G_OPTION_ARG_NONE, &opt_set,
+			"Set device options and exit", NULL},
+	{"list-serial", 0, 0, G_OPTION_ARG_NONE, &opt_list_serial,
+			"List available serial/HID/BT/BLE ports", NULL},
 	{NULL, 0, 0, 0, NULL, NULL, NULL}
 };
+
+/*
+ * Printed under the option table, both by -h and by a run with no options at
+ * all. The table alone says what each option is called, not how to use it.
+ */
+static const char help_text[] =
+	"Examples:\n"
+	"\n"
+	"  List the drivers, then what one of them offers:\n"
+	"    -L\n"
+	"    -d wch-ch32h417 --show\n"
+	"\n"
+	"  Capture 1,000,000 samples and save them. The extension decides the\n"
+	"  format, so .sr writes a session file:\n"
+	"    -d wch-ch32h417 --samples 1000000 -o capture.sr\n"
+	"\n"
+	"  The same with the device configured. Quotes keep the shell away from\n"
+	"  the comma separated values, and logic_filter takes one width per\n"
+	"  channel:\n"
+	"    -d wch-ch32h417 -c \"samplerate=4m\" --samples 1000000 -o capture.sr\n"
+	"    -d wch-ch32h417 -c \"logic_filter=10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0\"\n"
+	"        --samples 1000000 -o capture.sr\n"
+	"\n"
+	"  Ask the driver to hand out the filtered samples rather than the raw\n"
+	"  ones, so nothing filters the stream a second time:\n"
+	"    -c \"filter_output=true\"\n"
+	"\n"
+	"  Read a capture back and decode it, instead of using a device:\n"
+	"    -i capture.sr -P uart:rx=D0:tx=D1 -A uart\n"
+	"\n"
+	"Notes:\n"
+	"  A capture needs one of --samples, --time, --frames or --continuous;\n"
+	"  --frames also needs --samples or --time to know how wide a frame is.\n"
+	"  Run -d <driver> --show first: the sampling rates and the range of\n"
+	"  every option are what the driver reports, not something this tool\n"
+	"  can guess.\n";
 
 /*
  * Parses the command line and sets all the 'opt_...' variables.
@@ -173,9 +218,11 @@ static const GOptionEntry optargs[] = {
 int parse_options(int argc, char **argv)
 {
 	GError *error = NULL;
-	GOptionContext *context = g_option_context_new(NULL);
+	GOptionContext *context = g_option_context_new(
+		"- capture, decode and save a logic analyzer stream");
 	int ret = 1;
 
+	g_option_context_set_description(context, help_text);
 	g_option_context_add_main_entries(context, optargs, NULL);
 
 	if (!g_option_context_parse(context, &argc, &argv, &error)) {
@@ -224,7 +271,9 @@ done:
 
 void show_help(void)
 {
-	GOptionContext *context = g_option_context_new(NULL);
+	GOptionContext *context = g_option_context_new(
+		"- capture, decode and save a logic analyzer stream");
+	g_option_context_set_description(context, help_text);
 	g_option_context_add_main_entries(context, optargs, NULL);
 
 	char *help = g_option_context_get_help(context, TRUE, NULL);
@@ -232,16 +281,4 @@ void show_help(void)
 	g_free(help);
 
 	g_option_context_free(context);
-
-#ifdef HAVE_SRD
-#define SHOW_DECODER_TEXT "| -P <decoder> "
-#else
-#define SHOW_DECODER_TEXT ""
-#endif
-	printf("Example use, typical options:\n");
-	printf("  -d <driver> --scan\n");
-	printf("  -d <driver> { --samples N | --frames N | --time T | --continuous }\n");
-	printf("  { -d <driver> | -I <format> | -O <format> %s} --show\n", SHOW_DECODER_TEXT);
-	printf("  See the manpage or the wiki for more details.\n");
-	printf("  Note: --samples/--frames/--time/--continuous is required for acquisition.\n");
 }
