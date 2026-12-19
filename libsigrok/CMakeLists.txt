@@ -315,6 +315,12 @@ if(NOT WIN32)
         src/hardware/wch-ch32h417/ch375_wrapper.c)
 endif()
 
+# Android hands out USB devices as a framework-owned fd, so the libusb driver
+# needs a bridge into UsbManager. Nothing outside Android builds this file.
+if(ANDROID)
+    list(APPEND LIBSIGROK_SOURCES src/android_usb.c)
+endif()
+
 # ============================================================================
 # Library target
 # ============================================================================
@@ -333,6 +339,11 @@ if(LIBSERIALPORT_FOUND)
 endif()
 if(LIBZIP_FOUND)
     target_link_libraries(sigrok ${LIBZIP_LIBRARIES})
+endif()
+
+if(ANDROID)
+    # android_usb.c logs through the platform logger.
+    target_link_libraries(sigrok log)
 endif()
 
 # Set output name to match pkg-config expectation

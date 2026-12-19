@@ -637,6 +637,19 @@ DeviceManager::driver_scan(
 		// Take the devices the scan found.
 		ScannedDevices devices = answer.get();
 
+#ifdef __ANDROID__
+		/*
+		 * The bus cannot be walked through libusb on Android - the device
+		 * nodes belong to the system and a device is only reachable through
+		 * the fd UsbManager hands out - so there is no UsbNode map to
+		 * consult. The fx2lafw scan does that work itself there (see
+		 * android_usb.h): it lists a board only when its firmware answered
+		 * and drops one it has just uploaded to, which is off the bus
+		 * renumbering. Nothing is left to filter out here.
+		 */
+		const bool fx2_driver = false;
+		map<string, UsbNode> nodes; /* never filled: fx2_driver is false */
+#else
 		/* Nothing is open while a scan runs, so this is when an FX2 can be
 		 * asked which firmware it runs. The answer is kept, and the version
 		 * dialog shows it later - the page has the board open by then. */
@@ -657,6 +670,7 @@ DeviceManager::driver_scan(
 			forget_usb_nodes();
 			nodes = usb_nodes_by_port();
 		}
+#endif
 
 		// Add the scanned devices to the main list, set display names and sort.
 		for (shared_ptr<sigrok::HardwareDevice>& device : devices) {

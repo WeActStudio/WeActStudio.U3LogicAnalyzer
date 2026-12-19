@@ -15,6 +15,10 @@
 #include <windows.h>
 #endif
 
+#ifdef __ANDROID__
+#include "../../libsigrok/src/android_usb.h"
+#endif
+
 namespace pv {
 
 namespace {
@@ -183,6 +187,16 @@ std::vector<UsbBusEvent> usb_events_take()
 
 std::string fx2_cached_version(const std::string &port_path)
 {
+#ifdef __ANDROID__
+	/*
+	 * libusb cannot walk the bus here, so the prefetch has nothing to ask.
+	 * The fx2lafw driver reads the version when it opens the board - which
+	 * the page has already done - and keeps it under the connection id.
+	 */
+	if (const char *const kept =
+			sr_fx2lafw_android_firmware_version(port_path.c_str()))
+		return kept;
+#endif
 	return remembered_answer(chain_only(port_path));
 }
 

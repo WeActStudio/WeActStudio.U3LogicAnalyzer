@@ -48,6 +48,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __ANDROID__
+#include "android_usb.h"
+#endif
+
 #define LOG_PREFIX "ch32h417-libusb"
 
 /*
@@ -125,6 +129,14 @@ struct usb_device {
 	uint8_t address;
 	unsigned long index;
 	char name[256];
+#ifdef __ANDROID__
+	/*
+	 * On Android the device is identified by the name UsbManager knows it
+	 * under, and the handle comes from wrapping the fd of that connection.
+	 * The libusb_device only exists once the handle does.
+	 */
+	char java_path[64];
+#endif
 	unsigned long usb_id;
 	uint16_t bcd_usb;
 	unsigned long timeout_write;
@@ -736,8 +748,13 @@ int ch32h417_libusb_is_loaded(void)
 
 int ch32h417_libusb_scan_devices(void)
 {
+#ifdef __ANDROID__
+	struct sr_android_usb_dev *bridge_devs = NULL;
+	int bridge_count, i;
+#else
 	libusb_device **list = NULL;
 	ssize_t count, i;
+#endif
 	unsigned int found = 0;
 
 	G_LOCK(libusb_state);
@@ -750,8 +767,8 @@ int ch32h417_libusb_scan_devices(void)
 	 * ring is still running (unplug, or a rescan after the firmware upgrade
 	 * dialog) is exactly how that used to happen.
 	 */
-	for (i = 0; i < LIBUSB_MAX_NUMBER; i++) {
-		struct usb_device *du = device_table[i];
+	for (unsigned int slot = 0; slot < LIBUSB_MAX_NUMBER; slot++) {
+		struct usb_device *du = device_table[slot];
 		unsigned int k;
 
 		if (!du)
@@ -764,12 +781,15 @@ int ch32h417_libusb_scan_devices(void)
 
 		if (du->handle)
 			libusb_close(du->handle);
+#ifndef __ANDROID__
+		/* A wrapped handle owns its device; libusb_close already freed it. */
 		if (du->device)
 			libusb_unref_device(du->device);
+#endif
 		g_mutex_clear(&du->stream[0].lock);
 		g_mutex_clear(&du->stream[1].lock);
 		g_free(du);
-		device_table[i] = NULL;
+		device_table[slot] = NULL;
 	}
 	device_count = 0;
 
@@ -778,6 +798,60 @@ int ch32h417_libusb_scan_devices(void)
 		return 0;
 	}
 
+#ifdef __ANDROID__
+	/*
+	 * libusb cannot see the bus here: the device nodes belong to root:usb and
+	 * only the connection UsbManager hands out is usable. So the list comes
+	 * from the framework and the handle is created from that connection's fd
+	 * at open time.
+	 */
+	bridge_count = sr_android_usb_enumerate(&bridge_devs);
+	if (bridge_count < 0) {
+		sr_err("UsbManager is not reachable, no devices can be enumerated.");
+		G_UNLOCK(libusb_state);
+		return 0;
+	}
+
+	for (i = 0; i < bridge_count && found < LIBUSB_MAX_NUMBER; i++) {
+		struct usb_device *du;
+		unsigned int bus = 0, address = 0;
+		char serial[64] = {0};
+		int k;
+
+		if (bridge_devs[i].vid != 0x1a86 || bridge_devs[i].pid != 0x5537)
+			continue;
+
+		/* Names look like /dev/bus/usb/001/002. */
+		sscanf(bridge_devs[i].name, "/dev/bus/usb/%u/%u", &bus, &address);
+
+		if (bridge_devs[i].serial) {
+			g_strlcpy(serial, bridge_devs[i].serial, sizeof(serial));
+			for (k = 0; serial[k]; k++)
+				serial[k] = (char)tolower((unsigned char)serial[k]);
+		}
+
+		du = g_malloc0(sizeof(struct usb_device));
+		g_strlcpy(du->java_path, bridge_devs[i].name, sizeof(du->java_path));
+		du->bus = (uint8_t)bus;
+		du->address = (uint8_t)address;
+		du->index = found;
+		du->usb_id = ((unsigned long)bridge_devs[i].pid << 16) | bridge_devs[i].vid;
+		du->timeout_write = 500;
+		du->timeout_read = 500;
+		g_mutex_init(&du->stream[0].lock);
+		g_mutex_init(&du->stream[1].lock);
+		build_device_name(du, serial);
+
+		sr_dbg("Found CH32H417 at %s (permitted: %s), serial %s", du->java_path,
+			   bridge_devs[i].permitted ? "yes" : "no",
+			   serial[0] ? serial : "(none)");
+
+		device_table[found] = du;
+		found++;
+	}
+
+	sr_android_usb_free_devices(bridge_devs, bridge_count);
+#else
 	count = libusb_get_device_list(NULL, &list);
 	if (count < 0) {
 		sr_err("Failed to enumerate USB devices: %s", libusb_error_name((int)count));
@@ -848,8 +922,10 @@ int ch32h417_libusb_scan_devices(void)
 		found++;
 	}
 
-	device_count = found;
 	libusb_free_device_list(list, 1);
+#endif
+
+	device_count = found;
 
 	G_UNLOCK(libusb_state);
 
@@ -876,12 +952,38 @@ void *ch32h417_libusb_open_device(unsigned long index)
 		return du->handle;
 	}
 
+#ifdef __ANDROID__
+	/*
+	 * The framework owns the connection, libusb only borrows its descriptor:
+	 * the fd has to stay open until libusb_close(), which does not close it.
+	 */
+	{
+		int fd = sr_android_usb_open(du->java_path);
+
+		if (fd < 0) {
+			sr_err("UsbManager would not open %s, permission missing?",
+				   du->java_path);
+			return LIBUSB_INVALID_HANDLE;
+		}
+
+		ret = libusb_wrap_sys_device(NULL, (intptr_t)fd, &du->handle);
+		if (ret != LIBUSB_SUCCESS) {
+			sr_err("Failed to wrap %s: %s", du->java_path, libusb_error_name(ret));
+			sr_android_usb_close(du->java_path);
+			du->handle = NULL;
+			return LIBUSB_INVALID_HANDLE;
+		}
+
+		du->device = libusb_get_device(du->handle);
+	}
+#else
 	ret = libusb_open(du->device, &du->handle);
 	if (ret != LIBUSB_SUCCESS) {
 		sr_dbg("Failed to open device at index %lu: %s", index, libusb_error_name(ret));
 		du->handle = NULL;
 		return LIBUSB_INVALID_HANDLE;
 	}
+#endif
 
 	/*
 	 * Detach a kernel driver if one claimed the interface. On Windows WinUSB
@@ -902,6 +1004,10 @@ void *ch32h417_libusb_open_device(unsigned long index)
 		sr_err("Failed to claim interface 0 of device at index %lu: %s",
 			   index, libusb_error_name(ret));
 		libusb_close(du->handle);
+#ifdef __ANDROID__
+		du->device = NULL;
+		sr_android_usb_close(du->java_path);
+#endif
 		du->handle = NULL;
 		return LIBUSB_INVALID_HANDLE;
 	}
@@ -926,6 +1032,11 @@ void ch32h417_libusb_close_device(unsigned long index)
 	libusb_release_interface(du->handle, 0);
 	libusb_close(du->handle);
 	du->handle = NULL;
+#ifdef __ANDROID__
+	/* libusb_close() left the descriptor alone; the framework closes it. */
+	du->device = NULL;
+	sr_android_usb_close(du->java_path);
+#endif
 
 	sr_dbg("Closed device at index %lu", index);
 }
@@ -954,10 +1065,24 @@ int ch32h417_libusb_get_usb_path(unsigned long index, char *path, int path_len)
 {
 	struct usb_device *du = device_by_index(index);
 
-	if (!du || !du->device)
+	if (!du)
+		return SR_ERR;
+
+#ifdef __ANDROID__
+	/*
+	 * The device only exists once its handle does, and the scan asks for the
+	 * id beforehand. The bus address is all the framework reveals at that
+	 * point; it keeps the "usb/<bus>-<port>" shape the sessions expect.
+	 */
+	g_snprintf(path, path_len, "usb/%u-%u", du->bus, du->address);
+
+	return SR_OK;
+#else
+	if (!du->device)
 		return SR_ERR;
 
 	return usb_get_port_path(du->device, path, path_len);
+#endif
 }
 
 /*

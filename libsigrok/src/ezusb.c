@@ -96,6 +96,55 @@ SR_PRIV int ezusb_install_firmware(struct sr_context *ctx,
 	return result;
 }
 
+/*
+ * The upload half of ezusb_upload_firmware(): the device is already open.
+ * Android opens a device through the fd UsbManager handed out and wraps it
+ * with libusb_wrap_sys_device(), so there is no libusb_device to libusb_open();
+ * the caller closes the handle.
+ */
+SR_PRIV int ezusb_upload_firmware_handle(struct sr_context *ctx,
+					 struct libusb_device_handle *hdl,
+					 int configuration, const char *name)
+{
+	int ret;
+
+/*
+ * The libusb Darwin backend is broken: it can report a kernel driver being
+ * active, but detaching it always returns an error.
+ */
+#if !defined(__APPLE__)
+	if (libusb_kernel_driver_active(hdl, 0) == 1) {
+		if ((ret = libusb_detach_kernel_driver(hdl, 0)) < 0) {
+			sr_err("failed to detach kernel driver: %s",
+					libusb_error_name(ret));
+			return SR_ERR;
+		}
+	}
+#endif
+
+	if ((ret = libusb_set_configuration(hdl, configuration)) < 0) {
+		sr_err("Unable to set configuration: %s",
+				libusb_error_name(ret));
+		return SR_ERR;
+	}
+
+	/*
+	 * A board pulled out in the middle of the upload fails here. The handle
+	 * has to be let go of even then: it keeps the device taken, and every
+	 * later open of it answers LIBUSB_ERROR_ACCESS.
+	 */
+	if ((ezusb_reset(hdl, 1)) < 0)
+		return SR_ERR;
+
+	if (ezusb_install_firmware(ctx, hdl, name) < 0)
+		return SR_ERR;
+
+	if ((ezusb_reset(hdl, 0)) < 0)
+		return SR_ERR;
+
+	return SR_OK;
+}
+
 SR_PRIV int ezusb_upload_firmware(struct sr_context *ctx, libusb_device *dev,
 				  int configuration, const char *name)
 {
@@ -110,49 +159,9 @@ SR_PRIV int ezusb_upload_firmware(struct sr_context *ctx, libusb_device *dev,
 		return SR_ERR;
 	}
 
-/*
- * The libusb Darwin backend is broken: it can report a kernel driver being
- * active, but detaching it always returns an error.
- */
-#if !defined(__APPLE__)
-	if (libusb_kernel_driver_active(hdl, 0) == 1) {
-		if ((ret = libusb_detach_kernel_driver(hdl, 0)) < 0) {
-			sr_err("failed to detach kernel driver: %s",
-					libusb_error_name(ret));
-			libusb_close(hdl);
-			return SR_ERR;
-		}
-	}
-#endif
-
-	if ((ret = libusb_set_configuration(hdl, configuration)) < 0) {
-		sr_err("Unable to set configuration: %s",
-				libusb_error_name(ret));
-		libusb_close(hdl);
-		return SR_ERR;
-	}
-
-	/*
-	 * A board pulled out in the middle of the upload fails here. The handle
-	 * has to be let go of even then: it keeps the device taken, and every
-	 * later open of it answers LIBUSB_ERROR_ACCESS.
-	 */
-	if ((ezusb_reset(hdl, 1)) < 0) {
-		libusb_close(hdl);
-		return SR_ERR;
-	}
-
-	if (ezusb_install_firmware(ctx, hdl, name) < 0) {
-		libusb_close(hdl);
-		return SR_ERR;
-	}
-
-	if ((ezusb_reset(hdl, 0)) < 0) {
-		libusb_close(hdl);
-		return SR_ERR;
-	}
+	ret = ezusb_upload_firmware_handle(ctx, hdl, configuration, name);
 
 	libusb_close(hdl);
 
-	return SR_OK;
+	return ret;
 }

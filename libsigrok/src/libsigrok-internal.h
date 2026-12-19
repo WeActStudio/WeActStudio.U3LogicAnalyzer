@@ -2233,6 +2233,14 @@ SR_PRIV int ezusb_install_firmware(struct sr_context *ctx, libusb_device_handle 
 				   const char *name);
 SR_PRIV int ezusb_upload_firmware(struct sr_context *ctx, libusb_device *dev,
 				  int configuration, const char *name);
+/*
+ * The same upload on a handle the caller has already opened. Android opens
+ * the device through the fd UsbManager handed out (libusb_wrap_sys_device()),
+ * so there is no libusb_device to libusb_open(); the caller closes the handle.
+ */
+SR_PRIV int ezusb_upload_firmware_handle(struct sr_context *ctx,
+					 struct libusb_device_handle *hdl,
+					 int configuration, const char *name);
 #endif
 
 /*--- usb.c -----------------------------------------------------------------*/

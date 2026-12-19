@@ -22,9 +22,14 @@
 #include <config.h>
 #include "protocol.h"
 #include <math.h>
+#include <stdio.h>
 
 #if defined(_WIN32)
 #include <windows.h>
+#endif
+
+#ifdef __ANDROID__
+#include "android_usb.h"
 #endif
 
 /*
@@ -231,28 +236,319 @@ static const char *channel_names_analog[] = {
 	"A0", "A1", "A2", "A3",
 };
 
-static gboolean is_plausible(const struct libusb_device_descriptor *des)
+static gboolean is_supported_ids(uint16_t vid, uint16_t pid)
 {
 	int i;
 
 	for (i = 0; supported_fx2[i].vid; i++) {
-		if (des->idVendor != supported_fx2[i].vid)
+		if (vid != supported_fx2[i].vid)
 			continue;
-		if (des->idProduct == supported_fx2[i].pid)
+		if (pid == supported_fx2[i].pid)
 			return TRUE;
 	}
 
 	return FALSE;
 }
 
+static gboolean is_plausible(const struct libusb_device_descriptor *des)
+{
+	return is_supported_ids(des->idVendor, des->idProduct);
+}
+
+static const struct fx2lafw_profile *match_profile(uint16_t vid, uint16_t pid,
+		const char *manufacturer, const char *product)
+{
+	size_t j;
+
+	for (j = 0; supported_fx2[j].vid; j++) {
+		if (vid == supported_fx2[j].vid &&
+				pid == supported_fx2[j].pid &&
+				(!supported_fx2[j].usb_manufacturer ||
+				 !strcmp(manufacturer, supported_fx2[j].usb_manufacturer)) &&
+				(!supported_fx2[j].usb_product ||
+				 !strcmp(product, supported_fx2[j].usb_product)))
+			return &supported_fx2[j];
+	}
+
+	return NULL;
+}
+
+/*
+ * Build the device instance for a profile: the identity strings, the channel
+ * list and the sample-rate table. Both scans fill in what only they know -
+ * which device it is on the bus and which address its connection has.
+ */
+static struct sr_dev_inst *new_device(const struct fx2lafw_profile *prof,
+		const char *serial_num, const char *connection_id,
+		const char *probe_names)
+{
+	struct sr_dev_inst *sdi;
+	struct dev_context *devc;
+	struct sr_channel_group *cg;
+	struct sr_channel *ch;
+	const char *channel_name;
+	size_t j, ch_max, ch_idx, num_logic_channels, num_analog_channels;
+
+	sdi = g_malloc0(sizeof(struct sr_dev_inst));
+	sdi->status = SR_ST_INITIALIZING;
+	sdi->vendor = g_strdup(prof->vendor);
+	sdi->model = g_strdup(prof->model);
+	sdi->version = g_strdup(prof->model_version);
+	sdi->serial_num = g_strdup(serial_num);
+	sdi->connection_id = g_strdup(connection_id);
+
+	devc = fx2lafw_dev_new();
+	devc->profile = prof;
+	sdi->priv = devc;
+
+	/* Fill in channellist according to this device's profile. */
+	num_logic_channels = prof->dev_caps & DEV_CAPS_16BIT ? 16 : 8;
+	if (num_logic_channels > ARRAY_SIZE(channel_names_logic))
+		num_logic_channels = ARRAY_SIZE(channel_names_logic);
+	num_analog_channels = prof->dev_caps & DEV_CAPS_AX_ANALOG ? 1 : 0;
+	if (num_analog_channels > ARRAY_SIZE(channel_names_analog))
+		num_analog_channels = ARRAY_SIZE(channel_names_analog);
+
+	/*
+	 * Allow user specs to override the builtin probe names.
+	 *
+	 * Implementor's note: Because the device's number of
+	 * logic channels is not known at compile time, and thus
+	 * the location of the analog channel names is not known
+	 * at compile time, and the construction of a list with
+	 * default names at runtime is not done here, and we
+	 * don't want to keep several default lists around, this
+	 * implementation only supports to override the names of
+	 * logic probes. The use case which motivated the config
+	 * key is protocol decoders, which are logic only.
+	 */
+	ch_max = num_logic_channels;
+	devc->channel_names = sr_parse_probe_names(probe_names,
+		channel_names_logic, ch_max, ch_max, &ch_max);
+	ch_idx = 0;
+
+	/* Logic channels, all in one channel group. */
+	cg = sr_channel_group_new(sdi, "Logic", NULL);
+	for (j = 0; j < num_logic_channels; j++) {
+		channel_name = devc->channel_names[j];
+		ch = sr_channel_new(sdi, ch_idx++, SR_CHANNEL_LOGIC,
+			TRUE, channel_name);
+		cg->channels = g_slist_append(cg->channels, ch);
+	}
+
+	for (j = 0; j < num_analog_channels; j++) {
+		channel_name = channel_names_analog[j];
+		ch = sr_channel_new(sdi, ch_idx++, SR_CHANNEL_ANALOG,
+			TRUE, channel_name);
+
+		/* Every analog channel gets its own channel group. */
+		cg = sr_channel_group_new(sdi, channel_name, NULL);
+		cg->channels = g_slist_append(NULL, ch);
+	}
+
+	devc->samplerates = samplerates;
+	devc->num_samplerates = ARRAY_SIZE(samplerates);
+
+	return sdi;
+}
+
+#ifdef __ANDROID__
+/*
+ * Android does not let an application read /dev/bus/usb: the device nodes
+ * belong to the system and a device is reachable only through the fd
+ * UsbManager hands out once the user permits it. The list and the fd come
+ * from the framework through android_usb.h, and libusb is given the fd with
+ * libusb_wrap_sys_device(): it reads the descriptors and strings from there
+ * and later does the transfers. The CH32H417 driver reaches its board the
+ * same way on this platform.
+ */
+
+/*
+ * Look at one device the framework knows: open it, read its descriptor and
+ * strings, match them against the profiles and either take it as it is or
+ * upload the firmware it needs. Returns the new device instance or NULL.
+ */
+static struct sr_dev_inst *scan_android_device(struct sr_dev_driver *di,
+		const struct sr_android_usb_dev *adev, const char *connection_id,
+		const char *probe_names, uint8_t bus, uint8_t address)
+{
+	struct drv_context *drvc = di->context;
+	struct dev_context *devc;
+	struct sr_dev_inst *sdi = NULL;
+	struct libusb_device_descriptor des;
+	struct libusb_device_handle *hdl = NULL;
+	libusb_device *dev;
+	const struct fx2lafw_profile *prof;
+	gboolean has_firmware;
+	int ret, fd;
+	char manufacturer[64], product[64], serial_num[64];
+
+	fd = sr_android_usb_open(adev->name);
+	if (fd < 0) {
+		sr_warn("UsbManager would not open %s.", adev->name);
+		return NULL;
+	}
+
+	ret = libusb_wrap_sys_device(drvc->sr_ctx->libusb_ctx, (intptr_t)fd, &hdl);
+	if (ret != LIBUSB_SUCCESS) {
+		sr_warn("Failed to wrap %s: %s.", adev->name,
+			libusb_error_name(ret));
+		sr_android_usb_close(adev->name);
+		return NULL;
+	}
+
+	dev = libusb_get_device(hdl);
+	if (!dev || libusb_get_device_descriptor(dev, &des) != LIBUSB_SUCCESS) {
+		sr_warn("Failed to read the descriptor of %s.", adev->name);
+		goto out;
+	}
+
+	if (!is_plausible(&des))
+		goto out;
+
+	manufacturer[0] = product[0] = serial_num[0] = '\0';
+
+	if (des.iManufacturer && libusb_get_string_descriptor_ascii(hdl,
+			des.iManufacturer, (unsigned char *)manufacturer,
+			sizeof(manufacturer)) < 0) {
+		sr_warn("Failed to get manufacturer string descriptor of %s.",
+			adev->name);
+		goto out;
+	}
+
+	if (des.iProduct && libusb_get_string_descriptor_ascii(hdl,
+			des.iProduct, (unsigned char *)product,
+			sizeof(product)) < 0) {
+		sr_warn("Failed to get product string descriptor of %s.", adev->name);
+		goto out;
+	}
+
+	if (des.iSerialNumber && libusb_get_string_descriptor_ascii(hdl,
+			des.iSerialNumber, (unsigned char *)serial_num,
+			sizeof(serial_num)) < 0) {
+		sr_warn("Failed to get serial number string descriptor of %s.",
+			adev->name);
+		goto out;
+	}
+
+	/* The framework may have reported the serial number already; keep it
+	 * when the descriptor did not. */
+	if (!serial_num[0] && adev->serial && adev->serial[0])
+		g_strlcpy(serial_num, adev->serial, sizeof(serial_num));
+
+	prof = match_profile(des.idVendor, des.idProduct, manufacturer, product);
+	if (!prof)
+		goto out;
+
+	has_firmware = !strcmp(manufacturer, "sigrok") &&
+		!strcmp(product, "fx2lafw");
+
+	if (!has_firmware) {
+		if (ezusb_upload_firmware_handle(drvc->sr_ctx, hdl,
+				USB_CONFIGURATION, prof->firmware) != SR_OK)
+			sr_err("Firmware upload failed for "
+			       "device %u.%u (logical), name %s.",
+			       bus, address, prof->firmware);
+		/*
+		 * The board is off the bus renumbering now and the framework
+		 * will not let it be opened until it is back and permitted
+		 * again. The scan that follows its return (the hotplug watcher
+		 * asks for one) lists it, so there is no instance to hand back
+		 * here.
+		 */
+		goto out;
+	}
+
+	sr_dbg("Found an fx2lafw device.");
+	sdi = new_device(prof, serial_num, connection_id, probe_names);
+	devc = sdi->priv;
+	devc->android_dev_name = g_strdup(adev->name);
+	sdi->status = SR_ST_INACTIVE;
+	sdi->inst_type = SR_INST_USB;
+	sdi->conn = sr_usb_dev_inst_new(bus, address, NULL);
+
+out:
+	libusb_close(hdl);
+	sr_android_usb_close(adev->name);
+
+	return sdi;
+}
+
+static GSList *scan_android(struct sr_dev_driver *di, GSList *options)
+{
+	struct sr_config *src;
+	struct sr_android_usb_dev *adevs = NULL;
+	struct sr_dev_inst *sdi;
+	GSList *l, *devices = NULL;
+	const char *conn = NULL;
+	const char *probe_names = NULL;
+	int n, i;
+	char connection_id[64];
+
+	for (l = options; l; l = l->next) {
+		src = l->data;
+		switch (src->key) {
+		case SR_CONF_CONN:
+			conn = g_variant_get_string(src->data, NULL);
+			break;
+		case SR_CONF_PROBE_NAMES:
+			probe_names = g_variant_get_string(src->data, NULL);
+			break;
+		}
+	}
+
+	n = sr_android_usb_enumerate(&adevs);
+	if (n < 0) {
+		sr_err("UsbManager is not reachable, no devices can be enumerated.");
+		return std_scan_complete(di, NULL);
+	}
+
+
+	for (i = 0; i < n; i++) {
+		unsigned int b, a;
+
+
+		if (sscanf(adevs[i].name, "/dev/bus/usb/%u/%u", &b, &a) != 2)
+			continue;
+
+		/* The shape the libusb scan gives a device: usb/<bus>-<port>. */
+		g_snprintf(connection_id, sizeof(connection_id), "usb/%u-%u",
+			b, a);
+
+		if (conn && *conn && strcmp(conn, connection_id))
+			continue;
+
+		if (!is_supported_ids((uint16_t)adevs[i].vid,
+				(uint16_t)adevs[i].pid))
+			continue;
+
+		if (!adevs[i].permitted) {
+			sr_warn("No permission for %s (%04x:%04x).", adevs[i].name,
+				adevs[i].vid, adevs[i].pid);
+			continue;
+		}
+
+		sdi = scan_android_device(di, &adevs[i], connection_id,
+			probe_names, (uint8_t)b, (uint8_t)a);
+		if (sdi)
+			devices = g_slist_append(devices, sdi);
+	}
+
+	sr_android_usb_free_devices(adevs, n);
+
+	return std_scan_complete(di, devices);
+}
+#endif /* __ANDROID__ */
+
 static GSList *scan(struct sr_dev_driver *di, GSList *options)
 {
+#ifdef __ANDROID__
+	return scan_android(di, options);
+#else
 	struct drv_context *drvc;
 	struct dev_context *devc;
 	struct sr_dev_inst *sdi;
 	struct sr_usb_dev_inst *usb;
-	struct sr_channel *ch;
-	struct sr_channel_group *cg;
 	struct sr_config *src;
 	const struct fx2lafw_profile *prof;
 	GSList *l, *devices, *conn_devices;
@@ -261,12 +557,9 @@ static GSList *scan(struct sr_dev_driver *di, GSList *options)
 	libusb_device **devlist;
 	struct libusb_device_handle *hdl;
 	int ret, i;
-	size_t j, num_logic_channels, num_analog_channels;
 	const char *conn;
 	const char *probe_names;
 	char manufacturer[64], product[64], serial_num[64], connection_id[64];
-	size_t ch_max, ch_idx;
-	const char *channel_name;
 
 	drvc = di->context;
 
@@ -353,82 +646,15 @@ static GSList *scan(struct sr_dev_driver *di, GSList *options)
 		if (usb_get_port_path(devlist[i], connection_id, sizeof(connection_id)) < 0)
 			continue;
 
-		prof = NULL;
-		for (j = 0; supported_fx2[j].vid; j++) {
-			if (des.idVendor == supported_fx2[j].vid &&
-					des.idProduct == supported_fx2[j].pid &&
-					(!supported_fx2[j].usb_manufacturer ||
-					 !strcmp(manufacturer, supported_fx2[j].usb_manufacturer)) &&
-					(!supported_fx2[j].usb_product ||
-					 !strcmp(product, supported_fx2[j].usb_product))) {
-				prof = &supported_fx2[j];
-				break;
-			}
-		}
+		prof = match_profile(des.idVendor, des.idProduct,
+				manufacturer, product);
 
 		if (!prof)
 			continue;
 
-		sdi = g_malloc0(sizeof(struct sr_dev_inst));
-		sdi->status = SR_ST_INITIALIZING;
-		sdi->vendor = g_strdup(prof->vendor);
-		sdi->model = g_strdup(prof->model);
-		sdi->version = g_strdup(prof->model_version);
-		sdi->serial_num = g_strdup(serial_num);
-		sdi->connection_id = g_strdup(connection_id);
-
-		devc = fx2lafw_dev_new();
-		devc->profile = prof;
-		sdi->priv = devc;
+		sdi = new_device(prof, serial_num, connection_id, probe_names);
+		devc = sdi->priv;
 		devices = g_slist_append(devices, sdi);
-
-		/* Fill in channellist according to this device's profile. */
-		num_logic_channels = prof->dev_caps & DEV_CAPS_16BIT ? 16 : 8;
-		if (num_logic_channels > ARRAY_SIZE(channel_names_logic))
-			num_logic_channels = ARRAY_SIZE(channel_names_logic);
-		num_analog_channels = prof->dev_caps & DEV_CAPS_AX_ANALOG ? 1 : 0;
-		if (num_analog_channels > ARRAY_SIZE(channel_names_analog))
-			num_analog_channels = ARRAY_SIZE(channel_names_analog);
-
-		/*
-		 * Allow user specs to override the builtin probe names.
-		 *
-		 * Implementor's note: Because the device's number of
-		 * logic channels is not known at compile time, and thus
-		 * the location of the analog channel names is not known
-		 * at compile time, and the construction of a list with
-		 * default names at runtime is not done here, and we
-		 * don't want to keep several default lists around, this
-		 * implementation only supports to override the names of
-		 * logic probes. The use case which motivated the config
-		 * key is protocol decoders, which are logic only.
-		 */
-		ch_max = num_logic_channels;
-		devc->channel_names = sr_parse_probe_names(probe_names,
-			channel_names_logic, ch_max, ch_max, &ch_max);
-		ch_idx = 0;
-
-		/* Logic channels, all in one channel group. */
-		cg = sr_channel_group_new(sdi, "Logic", NULL);
-		for (j = 0; j < num_logic_channels; j++) {
-			channel_name = devc->channel_names[j];
-			ch = sr_channel_new(sdi, ch_idx++, SR_CHANNEL_LOGIC,
-				TRUE, channel_name);
-			cg->channels = g_slist_append(cg->channels, ch);
-		}
-
-		for (j = 0; j < num_analog_channels; j++) {
-			channel_name = channel_names_analog[j];
-			ch = sr_channel_new(sdi, ch_idx++, SR_CHANNEL_ANALOG,
-				TRUE, channel_name);
-
-			/* Every analog channel gets its own channel group. */
-			cg = sr_channel_group_new(sdi, channel_name, NULL);
-			cg->channels = g_slist_append(NULL, ch);
-		}
-
-		devc->samplerates = samplerates;
-		devc->num_samplerates = ARRAY_SIZE(samplerates);
 		has_firmware = usb_match_manuf_prod(devlist[i],
 				"sigrok", "fx2lafw");
 
@@ -460,11 +686,16 @@ static GSList *scan(struct sr_dev_driver *di, GSList *options)
 	g_slist_free_full(conn_devices, (GDestroyNotify)sr_usb_dev_inst_free);
 
 	return std_scan_complete(di, devices);
+#endif
 }
 
 static void clear_helper(struct dev_context *devc)
 {
 	g_slist_free(devc->enabled_analog_channels);
+#ifdef __ANDROID__
+	g_free(devc->android_dev_name);
+	devc->android_dev_name = NULL;
+#endif
 }
 
 static int dev_clear(const struct sr_dev_driver *di)
@@ -556,6 +787,9 @@ static int dev_open(struct sr_dev_inst *sdi)
 static int dev_close(struct sr_dev_inst *sdi)
 {
 	struct sr_usb_dev_inst *usb;
+#ifdef __ANDROID__
+	struct dev_context *devc = sdi->priv;
+#endif
 
 	usb = sdi->conn;
 
@@ -567,6 +801,12 @@ static int dev_close(struct sr_dev_inst *sdi)
 	libusb_release_interface(usb->devhdl, USB_INTERFACE);
 	libusb_close(usb->devhdl);
 	usb->devhdl = NULL;
+#ifdef __ANDROID__
+	/* libusb_close() leaves the framework's fd alone; the connection that
+	 * owns it is what closes it. */
+	if (devc && devc->android_dev_name)
+		sr_android_usb_close(devc->android_dev_name);
+#endif
 
 	return SR_OK;
 }

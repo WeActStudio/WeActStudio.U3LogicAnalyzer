@@ -24,6 +24,26 @@
 #include <glib/gstdio.h>
 #include "protocol.h"
 
+#ifdef __ANDROID__
+#include "android_usb.h"
+
+/*
+ * The firmware version each board last answered when it was opened, keyed by
+ * connection id. The page holds the board open, so nobody can ask it again,
+ * and libusb cannot walk the bus here for the front end's own prefetch: the
+ * answer is kept for the version dialog instead.
+ */
+static GHashTable *android_fw_versions;
+
+const char *sr_fx2lafw_android_firmware_version(const char *connection_id)
+{
+	if (!connection_id || !android_fw_versions)
+		return NULL;
+
+	return g_hash_table_lookup(android_fw_versions, connection_id);
+}
+#endif
+
 #pragma pack(push, 1)
 
 struct version_info {
@@ -140,8 +160,183 @@ static int command_start_acquisition(const struct sr_dev_inst *sdi)
 	return SR_OK;
 }
 
+#ifdef __ANDROID__
+/*
+ * The Android counterpart of the lookup in fx2lafw_dev_open(). libusb cannot
+ * see the bus here (the device nodes belong to the system), so the device is
+ * found through the framework bridge (android_usb.h) and opened through the
+ * fd UsbManager hands out, wrapped with libusb_wrap_sys_device(). Everything
+ * after the open - control transfers, bulk transfers - is the same as on the
+ * other platforms, the libusb handle just carries this fd.
+ */
+static int fx2lafw_dev_open_android(struct sr_dev_inst *sdi,
+		struct sr_dev_driver *di)
+{
+	struct drv_context *drvc = di->context;
+	struct dev_context *devc = sdi->priv;
+	struct sr_usb_dev_inst *usb = sdi->conn;
+	struct sr_android_usb_dev *adevs = NULL;
+	struct libusb_device_descriptor des;
+	struct libusb_device_handle *hdl = NULL;
+	libusb_device *dev = NULL;
+	struct version_info vi;
+	uint8_t revid;
+	int ret = SR_ERR, n, i, fd, speed;
+	gboolean found = FALSE;
+
+	if (!usb || !devc || !devc->profile)
+		return SR_ERR;
+
+	n = sr_android_usb_enumerate(&adevs);
+	if (n < 0) {
+		sr_err("UsbManager is not reachable, the device cannot be found.");
+		return SR_ERR;
+	}
+
+	for (i = 0; i < n; i++) {
+		unsigned int b, a;
+
+		if (sscanf(adevs[i].name, "/dev/bus/usb/%u/%u", &b, &a) != 2)
+			continue;
+
+		if (usb->address == 0xff) {
+			/*
+			 * The board has just been given its firmware and has
+			 * re-enumerated at an address nobody told us. It comes
+			 * back with the profile's VID and PID.
+			 */
+			if (adevs[i].vid != devc->profile->vid ||
+					adevs[i].pid != devc->profile->pid)
+				continue;
+		} else if (b != usb->bus || a != usb->address) {
+			continue;
+		}
+
+		if (!adevs[i].permitted) {
+			sr_warn("No permission for %s yet.", adevs[i].name);
+			continue;
+		}
+
+		fd = sr_android_usb_open(adevs[i].name);
+		if (fd < 0)
+			continue;
+
+		ret = libusb_wrap_sys_device(drvc->sr_ctx->libusb_ctx,
+				(intptr_t)fd, &hdl);
+		if (ret != LIBUSB_SUCCESS) {
+			sr_warn("Failed to wrap %s: %s.", adevs[i].name,
+				libusb_error_name(ret));
+			sr_android_usb_close(adevs[i].name);
+			hdl = NULL;
+			continue;
+		}
+
+		dev = libusb_get_device(hdl);
+		if (!dev || libusb_get_device_descriptor(dev, &des) != LIBUSB_SUCCESS ||
+				des.idVendor != devc->profile->vid ||
+				des.idProduct != devc->profile->pid) {
+			libusb_close(hdl);
+			sr_android_usb_close(adevs[i].name);
+			hdl = NULL;
+			dev = NULL;
+			continue;
+		}
+
+		usb->bus = (uint8_t)b;
+		usb->address = (uint8_t)a;
+
+		g_free(devc->android_dev_name);
+		devc->android_dev_name = g_strdup(adevs[i].name);
+
+		found = TRUE;
+		break;
+	}
+
+	sr_android_usb_free_devices(adevs, n);
+
+	if (!found || !hdl)
+		return SR_ERR;
+
+	usb->devhdl = hdl;
+
+	ret = command_get_fw_version(usb->devhdl, &vi);
+	if (ret != SR_OK) {
+		sr_err("Failed to get firmware version.");
+		goto fail;
+	}
+
+	ret = command_get_revid_version(sdi, &revid);
+	if (ret != SR_OK) {
+		sr_err("Failed to get REVID.");
+		goto fail;
+	}
+
+	if (vi.major != FX2LAFW_REQUIRED_VERSION_MAJOR) {
+		sr_err("Expected firmware version %d.x, got %d.%d.",
+			FX2LAFW_REQUIRED_VERSION_MAJOR, vi.major, vi.minor);
+		ret = SR_ERR;
+		goto fail;
+	}
+
+	/* The page's version dialog reads the answer from here. */
+	if (!android_fw_versions)
+		android_fw_versions = g_hash_table_new_full(g_str_hash, g_str_equal,
+			g_free, g_free);
+	g_hash_table_replace(android_fw_versions, g_strdup(sdi->connection_id),
+		g_strdup_printf("%u.%u", (unsigned)vi.major, (unsigned)vi.minor));
+
+	sr_info("Opened device on %d.%d (logical) / %s (physical), "
+		"interface %d, firmware %d.%d.",
+		usb->bus, usb->address, sdi->connection_id,
+		USB_INTERFACE, vi.major, vi.minor);
+
+	sr_info("Detected REVID=%d, it's a Cypress CY7C68013%s.",
+		revid, (revid != 1) ? " (FX2)" : "A (FX2LP)");
+
+	/*
+	 * Not every kernel answers the usbfs speed request on a wrapped fd.
+	 * The FX2 is a high speed part, so that is the answer when the
+	 * kernel gives none.
+	 */
+	speed = libusb_get_device_speed(dev);
+	if (speed == LIBUSB_SPEED_UNKNOWN)
+		speed = LIBUSB_SPEED_HIGH;
+
+	/* What the frontend shows next to the device name. */
+	devc->usb_version = (speed >= LIBUSB_SPEED_SUPER) ? 3 : 2;
+
+	switch (speed) {
+	case LIBUSB_SPEED_HIGH:
+		sr_info("Device is on a high speed (USB 2.0) link.");
+		break;
+	case LIBUSB_SPEED_FULL:
+		sr_warn("Device is on a full speed link, not high speed; "
+			"the higher sample rates will not be reached.");
+		break;
+	default:
+		sr_warn("Device is not on a high speed link; sample rates "
+			"above about 1 MHz will not be reached.");
+		break;
+	}
+
+	return SR_OK;
+
+fail:
+	libusb_close(usb->devhdl);
+	usb->devhdl = NULL;
+
+	if (devc->android_dev_name)
+		sr_android_usb_close(devc->android_dev_name);
+
+	return SR_ERR;
+}
+#endif /* __ANDROID__ */
+
 SR_PRIV int fx2lafw_dev_open(struct sr_dev_inst *sdi, struct sr_dev_driver *di)
 {
+#ifdef __ANDROID__
+	return fx2lafw_dev_open_android(sdi, di);
+#else
 	libusb_device **devlist;
 	struct sr_usb_dev_inst *usb;
 	struct libusb_device_descriptor des;
@@ -288,6 +483,7 @@ SR_PRIV int fx2lafw_dev_open(struct sr_dev_inst *sdi, struct sr_dev_driver *di)
 	}
 
 	return ret;
+#endif
 }
 
 SR_PRIV struct dev_context *fx2lafw_dev_new(void)

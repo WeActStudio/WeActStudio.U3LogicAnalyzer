@@ -614,11 +614,25 @@ SR_API int sr_init(struct sr_context **ctx)
 	}
 
 #ifdef HAVE_LIBUSB_1_0
+#ifdef __ANDROID__
+	/*
+	 * Applications are not allowed to read /dev/bus/usb, so libusb's own bus
+	 * scan fails with LIBUSB_ERROR_IO and takes the whole library down with
+	 * it. Devices reach us through UsbManager instead and their descriptors
+	 * are wrapped afterwards, so discovery is turned off here.
+	 */
+	libusb_set_option(NULL, LIBUSB_OPTION_NO_DEVICE_DISCOVERY);
+#endif
 	ret = libusb_init(&context->libusb_ctx);
 	if (LIBUSB_SUCCESS != ret) {
 		sr_err("libusb_init() returned %s.", libusb_error_name(ret));
+#ifdef __ANDROID__
+		/* Not fatal here: the descriptors come from the framework. */
+		context->libusb_ctx = NULL;
+#else
 		ret = SR_ERR;
 		goto done;
+#endif
 	}
 #endif
 #ifdef HAVE_LIBHIDAPI
@@ -673,7 +687,9 @@ SR_API int sr_exit(struct sr_context *ctx)
 	hid_exit();
 #endif
 #ifdef HAVE_LIBUSB_1_0
-	libusb_exit(ctx->libusb_ctx);
+	/* NULL would free the default context, which other code may still use. */
+	if (ctx->libusb_ctx)
+		libusb_exit(ctx->libusb_ctx);
 #endif
 
 	g_free(sr_driver_list(ctx));

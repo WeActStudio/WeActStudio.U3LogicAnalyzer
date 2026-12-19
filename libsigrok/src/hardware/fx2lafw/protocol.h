@@ -160,6 +160,16 @@ struct dev_context {
 		uint8_t *data, size_t length, size_t sample_width);
 	uint8_t *logic_buffer;
 	float *analog_buffer;
+
+#ifdef __ANDROID__
+	/*
+	 * UsbManager's name for the device ("/dev/bus/usb/001/002"). The device
+	 * is reached through the fd the framework hands out rather than through
+	 * libusb's own device list, and this is the connection that fd belongs
+	 * to: it is what has to be closed again with the handle.
+	 */
+	char *android_dev_name;
+#endif
 };
 
 SR_PRIV int fx2lafw_dev_open(struct sr_dev_inst *sdi, struct sr_dev_driver *di);
