@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	The files the application opens from its own directory.
+
+	The user guide is unpacked into files/doc and handed to a viewer through
+	this provider: another application cannot read the private directory
+	itself, and a content:// URI is what it is given instead.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+	<files-path name="files" path="."/>
+	<cache-path name="cache" path="."/>
+</paths>

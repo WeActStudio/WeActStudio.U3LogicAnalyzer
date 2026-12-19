@@ -90,9 +90,8 @@ if(ENABLE_DECODE)
 	list(APPEND PKGDEPS libsigrokdecode>=0.5.2)
 endif()
 
-if(ANDROID)
-	list(APPEND PKGDEPS libsigrokandroidutils>=0.1.0)
-endif()
+# libsigrokandroidutils now lives in android/utils, so it is compiled in
+# rather than linked from an external install.
 
 find_package(PkgConfig)
 pkg_check_modules(LIBSRCXX ${LIBSR_CXX_BINDING})
@@ -289,7 +288,7 @@ memaccess_check_unaligned_le(HAVE_UNALIGNED_LITTLE_ENDIAN_ACCESS)
 #-------------------------------------------------------------------------------
 
 set(PV_TITLE U3LogicAnalyzer)
-set(PV_VERSION_STRING "0.2.1")
+set(PV_VERSION_STRING "0.3.0")
 
 set(PV_GLIBMM_VERSION ${PKGDEPS_glibmm-2.4_VERSION})
 
@@ -567,7 +566,20 @@ if(ANDROID)
 	list(APPEND pulseview_SOURCES
 		android/assetreader.cpp
 		android/loghandler.cpp
+		pv/android/android_platform.cpp
+		pv/android/cursor_bridge.cpp
+		pv/android/androidusb.cpp
+		pv/android/density.cpp
+		android/utils/lib/envsetup.cpp
+		android/utils/lib/jvm_glue.cpp
 	)
+	# Carried in-tree so the build does not need the upstream
+	# sigrok-androidutils checkout.
+	include_directories(android/utils/lib)
+else()
+	# The other half of the platform hooks: every entry point there does
+	# nothing, which is what the desktop wants.
+	list(APPEND pulseview_SOURCES pv/platform_desktop.cpp)
 endif()
 
 if(QT_QT6)
@@ -903,32 +915,77 @@ if(ANDROID)
 endif()
 
 set(INPUT_FILES_LIST ${pulseview_SOURCES} ${pulseview_RESOURCES_RCC})
+
+# The library the Android package carries is named after the application, and
+# not after the project it grew out of: it is the name the loader is given in
+# the manifest, the name a crash report shows and the name a symbol file has
+# to match. androiddeployqt names the file lib<target>_<abi>.so and ignores
+# OUTPUT_NAME, so the target itself is renamed here.
 if(ANDROID)
-	add_library(${PROJECT_NAME} SHARED ${INPUT_FILES_LIST})
+	set(PV_APP_TARGET U3LogicAnalyzer)
 else()
-	add_executable(${PROJECT_NAME} ${INPUT_FILES_LIST})
+	set(PV_APP_TARGET ${PROJECT_NAME})
+endif()
+if(ANDROID)
+	# Qt 6 only writes deployment settings for its own module targets, so the
+	# application goes through qt_add_executable even though the result is a
+	# shared library on this platform. Qt 5 on Android would need its own
+	# manifest (Ministro-era meta-data) and its own dependency set.
+	if(NOT QT_QT6)
+		message(FATAL_ERROR
+			"The Android target requires Qt 6. Qt 5 is still supported for the "
+			"desktop builds.")
+	endif()
+	qt_add_executable(${PV_APP_TARGET} ${INPUT_FILES_LIST})
+	# Without this androiddeployqt builds the package from Qt's own manifest,
+	# and the USB permission handling in PulseViewActivity never runs.
+	set_target_properties(${PV_APP_TARGET} PROPERTIES
+		QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android")
+	qt_android_generate_deployment_settings(${PV_APP_TARGET})
+else()
+	add_executable(${PV_APP_TARGET} ${INPUT_FILES_LIST})
 endif()
 
-target_link_libraries(${PROJECT_NAME} ${PULSEVIEW_LINK_LIBS})
+# PRIVATE is required: qt_add_executable uses the keyword form on
+# Android, and mixing the two signatures for one target is an error.
+target_link_libraries(${PV_APP_TARGET} PRIVATE ${PULSEVIEW_LINK_LIBS})
 
-# Rename output to U3LogicAnalyzer.exe
-set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME U3LogicAnalyzer)
+if(ANDROID)
+	# The window-system interface - the doorway a platform plugin feeds its
+	# input through, and what the mouse mode's pointer now uses - sits with
+	# Qt's private headers, under the versioned include directory. The
+	# Android Qt package exports no GuiPrivate target, so the directory is
+	# taken from Qt6::Gui's own include path.
+	get_target_property(_pv_qt_gui_includes Qt6::Gui INTERFACE_INCLUDE_DIRECTORIES)
+	if(_pv_qt_gui_includes)
+		list(GET _pv_qt_gui_includes 0 _pv_qt_gui_include)
+		target_include_directories(${PV_APP_TARGET} PRIVATE
+			"${_pv_qt_gui_include}/${Qt6_VERSION}")
+	endif()
+endif()
+
+# Rename output to U3LogicAnalyzer.exe. On Android the target itself already
+# carries that name - androiddeployqt locates the library as
+# lib<target>_<abi>.so and ignores OUTPUT_NAME.
+if(NOT ANDROID)
+	set_target_properties(${PV_APP_TARGET} PROPERTIES OUTPUT_NAME U3LogicAnalyzer)
+endif()
 
 # The packaged application carries libsigrok/libsigrokcxx/libsigrokdecode
 # right next to the executable. Adding $ORIGIN to the RPATH lets the loader
 # find them without a wrapper script exporting LD_LIBRARY_PATH, so the
 # binary can be started directly (and from a .desktop file).
 if(APPLE)
-	set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
-	set_target_properties(${PROJECT_NAME} PROPERTIES INSTALL_RPATH "@executable_path/../Frameworks")
+	set_property(TARGET ${PV_APP_TARGET} APPEND PROPERTY BUILD_RPATH "@executable_path/../Frameworks")
+	set_target_properties(${PV_APP_TARGET} PROPERTIES INSTALL_RPATH "@executable_path/../Frameworks")
 elseif(UNIX)
-	set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY BUILD_RPATH "\$ORIGIN")
-	set_target_properties(${PROJECT_NAME} PROPERTIES INSTALL_RPATH "\$ORIGIN")
+	set_property(TARGET ${PV_APP_TARGET} APPEND PROPERTY BUILD_RPATH "\$ORIGIN")
+	set_target_properties(${PV_APP_TARGET} PROPERTIES INSTALL_RPATH "\$ORIGIN")
 endif()
 
 if(WIN32 AND NOT ${CMAKE_BUILD_TYPE} STREQUAL "Debug")
 	# Pass -mwindows so that no "DOS box" opens when PulseView is started.
-	set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-mwindows")
+	set_target_properties(${PV_APP_TARGET} PROPERTIES LINK_FLAGS "-mwindows")
 endif()
 
 #===============================================================================
@@ -936,7 +993,7 @@ endif()
 #-------------------------------------------------------------------------------
 
 # Install the executable.
-install(TARGETS ${PROJECT_NAME} DESTINATION bin/)
+install(TARGETS ${PV_APP_TARGET} DESTINATION bin/)
 
 # Install the manpage.
 install(FILES doc/pulseview.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1 COMPONENT doc)

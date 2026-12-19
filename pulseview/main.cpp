@@ -64,6 +64,7 @@
 
 #include "pv/application.hpp"
 #include "pv/devicemanager.hpp"
+#include "pv/platform_hooks.hpp"
 #include "pv/globalsettings.hpp"
 #include "pv/logging.hpp"
 #include "pv/mainwindow.hpp"
@@ -501,6 +502,9 @@ int main(int argc, char *argv[])
 
 	pv::logging.init();
 
+	/* In place before the first scan walks the drivers. */
+	pv::platform::install_device_transport();
+
 	// Initialise libsigrok
 	context = sigrok::Context::create();
 	pv::Session::sr_context = context;
@@ -537,14 +541,20 @@ int main(int argc, char *argv[])
 					QFileInfo(decoder_dir).canonicalFilePath().toUtf8());
 		}
 #endif
-		// Initialise libsigrokdecode
-		if (srd_init(nullptr) != SRD_OK) {
+#ifdef ANDROID
+		/* The interpreter is linked into libsigrokdecode; the standard
+		 * library it reads at start, and the scripts the decoders are
+		 * written in, travel in the package and are unpacked here. */
+		const bool python_ready = pv::platform::prepare_decoders();
+#else
+		const bool python_ready = true;
+#endif
+		const bool decoders_ready = python_ready && srd_init(nullptr) == SRD_OK;
+		if (!decoders_ready) {
 			qDebug() << "ERROR: libsigrokdecode init failed.";
-			break;
+		} else {
+			srd_decoder_load_all();
 		}
-
-		// Load the protocol decoders
-		srd_decoder_load_all();
 #endif
 
 #ifndef ENABLE_STACKTRACE
@@ -610,7 +620,8 @@ int main(int argc, char *argv[])
 
 #ifdef ENABLE_DECODE
 		// Destroy libsigrokdecode
-		srd_exit();
+		if (decoders_ready)
+			srd_exit();
 #endif
 
 	} while (false);

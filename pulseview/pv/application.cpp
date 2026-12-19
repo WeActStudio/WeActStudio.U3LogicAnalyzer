@@ -46,6 +46,7 @@
 
 #include "application.hpp"
 #include "config.h"
+#include "pv/platform_hooks.hpp"
 #include "globalsettings.hpp"
 #include "util.hpp"
 
@@ -196,13 +197,34 @@ void Application::switch_language(const QString& language)
 		 * it cannot load unless every one of them is installed, and a Qt
 		 * source build ships none of the modules this app does not use. The
 		 * widgets strings all live in qtbase, so that is the one to insist on. */
-		if (qt_translator_.load("qt_" + language, tr_path))
-			installTranslator(&qt_translator_);
+		/*
+		 * A package that carries Qt's translations itself keeps them out
+		 * of the directory Qt reports - inside the APK, on a phone - and
+		 * hands over where it put them.
+		 */
+		QStringList tr_paths;
+		tr_paths << tr_path;
+
+		const QString extra = pv::platform::translations_directory();
+		if (!extra.isEmpty())
+			tr_paths << extra;
+
+		for (const QString &path : tr_paths)
+			if (qt_translator_.load("qt_" + language, path)) {
+				installTranslator(&qt_translator_);
+				break;
+			}
 
 		// Qt base translations
-		if (qtbase_translator_.load("qtbase_" + language, tr_path))
-			installTranslator(&qtbase_translator_);
-		else
+		bool base_loaded = false;
+		for (const QString &path : tr_paths)
+			if (qtbase_translator_.load("qtbase_" + language, path)) {
+				installTranslator(&qtbase_translator_);
+				base_loaded = true;
+				break;
+			}
+
+		if (!base_loaded)
 			qWarning() << "QT base translations for" << language << "not found at" <<
 				tr_path << ", Qt translations package is probably missing";
 	}
@@ -213,6 +235,9 @@ void Application::switch_language(const QString& language)
 	 * are not loaded yet - at start this runs before srd_decoder_load_all(),
 	 * which is what the U3_UI_LANG assignment in main() is for. */
 	srd_decoder_relabel(language.toUtf8().constData());
+
+	/* Whatever the platform draws in its own language follows the choice. */
+	pv::platform::note_language(language);
 
 	if (!topLevelWidgets().empty()) {
 		/* Re-translate every window that is already open, then repaint. */
@@ -452,6 +477,11 @@ vector< pair<QString, QString> > Application::get_pd_list() const
 
 bool Application::notify(QObject *receiver, QEvent *event)
 {
+	pv::platform::prepare_dialog(receiver, event);
+
+	if (pv::platform::consume_event(receiver, event))
+		return true;
+
 	try {
 		return QApplication::notify(receiver, event);
 	} catch (exception& e) {
