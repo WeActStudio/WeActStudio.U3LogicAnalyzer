@@ -7359,14 +7359,18 @@ QSize FluentUI3Style::sizeFromContents( ContentsType type, const QStyleOption* o
         {
             if ( const auto* spinBoxOpt = qstyleoption_cast<const QStyleOptionSpinBox*>( option ) )
             {
-                // Add button + frame widths
-                // const qreal dpi       = FluentUI3StyleHelper::dpi( option );
+                // Add button + frame widths. The buttons are drawn as wide as
+                // the height of the control allows (see subControlRect), so the
+                // room they take is measured the same way here: a fixed width
+                // is too narrow once the text is set larger, and the field that
+                // is left clips the number it is meant to show.
                 const bool hasButtons = ( spinBoxOpt->buttonSymbols != QAbstractSpinBox::NoButtons );
                 const int margins     = 8;
-                // const int buttonWidth = hasButtons ? qRound( FluentUI3StyleHelper::dpiScaled(
-                // 16, dpi ) ) : 0;
-                const int buttonWidth = hasButtons ? 16 + contentItemHMargin : 0;
                 const int frameWidth  = spinBoxOpt->frame ? pixelMetric( PM_SpinBoxFrameWidth, spinBoxOpt, widget ) : 0;
+                const int height      = qMax( contentSize.height(), 34 );
+                const int buttonHeight = hasButtons
+                    ? qMin( height - 3 * frameWidth, spinBoxOpt->fontMetrics.height() * 5 / 4 ) : 0;
+                const int buttonWidth  = buttonHeight * 6 / 5;
 
                 contentSize += QSize( 2 * buttonWidth + 2 * frameWidth + 2 * margins, 2 * frameWidth );
             }
@@ -8468,33 +8472,42 @@ void FluentUI3Style::drawCheckBox( const QStyleOption* option, QPainter* painter
 
     if ( isOn )
     {
-        painter->setFont( assetFont );
-        painter->setPen( controlTextColor( option, QPalette::Window ) );
-        qreal clipWidth = 1.0;
-        QFontMetrics fm( assetFont );
-        QRectF clipRect = fm.boundingRect( AcceptMedium );
-        if ( transitionsEnabled() && option->styleObject )
-        {
-            FluentUI3NumberStyleAnimation* animation = qobject_cast<FluentUI3NumberStyleAnimation*>( getAnimation( option->styleObject ) );
-            if ( animation )
-            {
-                clipWidth = animation->currentValue();
-            }
-        }
+        /*
+         * The tick is drawn, not typed.
+         *
+         * It used to be a character of the icon font the style was written
+         * against, which is a Windows font: where it is not installed the
+         * system font answers for the code point with whatever it has there -
+         * on Android that is a small smile. Two strokes look the same
+         * everywhere and at every scale.
+         */
+        const qreal side = qMin( rect.width(), rect.height() );
+        const qreal width = qMax( qreal( 1.5 ), side / 8.0 );
+        const qreal left = rect.left() + ( rect.width() - side ) / 2.0;
+        const qreal top = rect.top() + ( rect.height() - side ) / 2.0;
 
-        clipRect.moveCenter( center );
-        // clipRect.setLeft( rect.x() + ( rect.width() - clipRect.width() ) / 2.0 +
-        // 0.5 ); clipRect.setWidth( clipWidth * clipRect.width() );
-        const qreal fullWidth = clipRect.width();
-        clipRect.setWidth( clipWidth * fullWidth );
+        QPainterPath tick;
+        tick.moveTo( left + side * 0.27, top + side * 0.50 );
+        tick.lineTo( left + side * 0.43, top + side * 0.67 );
+        tick.lineTo( left + side * 0.74, top + side * 0.33 );
 
-        painter->drawText( clipRect, Qt::AlignVCenter | Qt::AlignLeft, AcceptMedium );
+        /* The box is filled with the accent, so the tick rides on it: the
+         * colour a highlighted row's text takes is the one that is legible
+         * there, in either theme. */
+        painter->setPen( QPen( option->palette.color( QPalette::HighlightedText ),
+                               width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin ) );
+        painter->setBrush( Qt::NoBrush );
+        painter->drawPath( tick );
     }
     else if ( isPartial )
     {
-        painter->setFont( assetFont );
-        painter->setPen( controlTextColor( option, QPalette::Window ) );
-        painter->drawText( rect, Qt::AlignCenter, Dash12 );
+        const qreal side = qMin( rect.width(), rect.height() );
+        const qreal width = qMax( qreal( 1.5 ), side / 8.0 );
+
+        painter->setPen( QPen( option->palette.color( QPalette::HighlightedText ),
+                               width, Qt::SolidLine, Qt::RoundCap ) );
+        painter->drawLine( QPointF( rect.left() + side * 0.28, center.y() ),
+                           QPointF( rect.left() + side * 0.72, center.y() ) );
     }
 
     painter->restore();

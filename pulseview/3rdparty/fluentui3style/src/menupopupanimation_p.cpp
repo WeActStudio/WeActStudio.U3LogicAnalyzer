@@ -1,6 +1,7 @@
 #include "menupopupanimation_p.h"
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QCursor>
 #include <QEasingCurve>
 #include <QEvent>
@@ -37,6 +38,29 @@ protected:
 private:
     QPixmap m_snapshot;
 };
+
+/*
+ * Whether the platform can cut a window to a shape.
+ *
+ * The reveal is drawn by masking the pop-up down to the part that has been
+ * uncovered. A phone, and a desktop on Wayland, cannot cut a window: asking
+ * only prints a warning and the pop-up keeps its full size, which shows as a
+ * filled rectangle with the menu sliding about inside it. There the window is
+ * made translucent instead, and the unchanged part of it stays empty - the
+ * same band of the menu is uncovered, and nothing else is drawn.
+ */
+static bool windowMasksAvailable()
+{
+    static const bool available = []
+    {
+        const QString platform = QGuiApplication::platformName();
+
+        return platform != QLatin1String( "android" )
+               && !platform.startsWith( QLatin1String( "wayland" ) );
+    }();
+
+    return available;
+}
 
 static bool menuContainsWidgetAction( const QMenu* menu )
 {
@@ -359,6 +383,11 @@ private:
             stop( false );
         }
 
+        if ( !windowMasksAvailable() )
+        {
+            m_menu->setAttribute( Qt::WA_TranslucentBackground, true );
+        }
+
         if ( suppressNativeEffect )
         {
             suppressNativeMenuEffect();
@@ -503,6 +532,13 @@ private:
             return;
         }
 
+        if ( !windowMasksAvailable() )
+        {
+            /* The window already shows only what the overlay covers; there
+             * is no shape to cut it to. */
+            return;
+        }
+
         const int height = qBound( 1, visibleHeight, m_menu->height() );
         const int y = m_startSnapshotY > 0
                           ? m_menu->height() - height
@@ -544,7 +580,7 @@ private:
                 m_menu->repaint();
             }
 
-            if ( m_revealMaskActive )
+            if ( m_revealMaskActive && windowMasksAvailable() )
             {
                 if ( m_hadOriginalMenuMask )
                 {

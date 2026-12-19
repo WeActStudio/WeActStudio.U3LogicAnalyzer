@@ -105,6 +105,14 @@ or a plugin, where none of this comes up.
    true of upstream's `menuPopupAnimationEnabled`, which switches it off
    altogether.
 
+8. `src/fluentui3style.cpp`, `sizeFromContents(CT_SpinBox)`: the room kept
+   for the two arrow buttons is measured the way `subControlRect()` draws
+   them, from the height of the control and the height of the text, instead
+   of a fixed 20 pixels each. Upstream keeps 16 plus one content margin, which
+   is about right for a nine point text and too little for a larger one: at
+   fifteen point the buttons take 37 pixels each and the field that is left
+   clips the number it shows to a sliver.
+
 ## Why it is built as a static library
 
 Upstream ships the style as a Qt style plugin so that an application can

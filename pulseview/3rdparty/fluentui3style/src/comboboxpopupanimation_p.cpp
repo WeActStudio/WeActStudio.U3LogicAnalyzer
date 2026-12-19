@@ -40,6 +40,23 @@ static QGraphicsProxyWidget* comboBoxGraphicsProxy( const QComboBox* comboBox )
     return nullptr;
 }
 
+/*
+ * See menupopupanimation_p.cpp: a window that cannot be cut to a shape is
+ * left whole, and the animation is carried by its size instead.
+ */
+static bool windowMasksAvailable()
+{
+    static const bool available = []
+    {
+        const QString platform = QGuiApplication::platformName();
+
+        return platform != QLatin1String( "android" )
+               && !platform.startsWith( QLatin1String( "wayland" ) );
+    }();
+
+    return available;
+}
+
 static void clearPopupViewMasks( const QPointer<QAbstractItemView>& popupView )
 {
     // 必须用已持有的 QPointer：析构期 comboBox->view() 可能返回悬空裸指针。
@@ -477,6 +494,13 @@ private:
         // The final layout position defines the actual content area.  Clip
         // the detached moving view to that area instead of to popup->rect(),
         // whose top and bottom also contain the transparent shadow reserve.
+        if ( !windowMasksAvailable() )
+        {
+            /* The pop-up is as tall as the part uncovered so far, and the
+             * view inside it is clipped by that on its own. */
+            return;
+        }
+
         const int contentHeight = popup->height() - m_finalViewPosition.y() - m_viewBottomMargin;
         if ( contentHeight <= 0 )
         {
