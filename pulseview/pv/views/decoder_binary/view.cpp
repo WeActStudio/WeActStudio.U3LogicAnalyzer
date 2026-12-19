@@ -93,16 +93,26 @@ View::View(Session &session, bool is_main_view, QMainWindow *parent) :
 	parent->addToolBar(toolbar);
 
 	// Populate toolbar
+	/*
+	 * A field has to stay a field. The toolbar is allowed to shrink, and a
+	 * combo box that shrinks with it ends up one character wide - a drop
+	 * mark with nothing beside it, and no way to tell which decoder is
+	 * selected. Eight characters are the floor.
+	 */
+	const QFontMetrics field_metrics(decoder_selector_->font());
+	const int field_width = qMax(80,
+		field_metrics.horizontalAdvance(QStringLiteral("MMMMMM")) + 24);
+
 	toolbar->addWidget(new QLabel(tr("Decoder:")));
-	decoder_selector_->setMinimumWidth(10);
+	decoder_selector_->setMinimumWidth(field_width);
 	decoder_selector_->setSizeAdjustPolicy(QComboBox::AdjustToContentsOnFirstShow);
 	toolbar->addWidget(decoder_selector_);
-	class_selector_->setMinimumWidth(10);
+	class_selector_->setMinimumWidth(qMax(72, field_width * 2 / 3));
 	class_selector_->setSizeAdjustPolicy(QComboBox::AdjustToContentsOnFirstShow);
 	toolbar->addWidget(class_selector_);
 	toolbar->addSeparator();
 	toolbar->addWidget(new QLabel(tr("Right column")));
-	format_selector_->setMinimumWidth(10);
+	format_selector_->setMinimumWidth(qMax(72, field_width * 2 / 3));
 	format_selector_->setSizeAdjustPolicy(QComboBox::AdjustToContentsOnFirstShow);
 	toolbar->addWidget(format_selector_);
 	toolbar->addSeparator();

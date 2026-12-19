@@ -62,6 +62,7 @@
 #include "pv/views/trace/logicsignal.hpp"
 #include "pv/views/trace/ruler.hpp"
 #include "pv/views/trace/signal.hpp"
+#include "pv/views/trace/timemarker.hpp"
 #include "pv/views/trace/tracegroup.hpp"
 #include "pv/views/trace/triggermarker.hpp"
 #include "pv/views/trace/viewport.hpp"
@@ -664,6 +665,26 @@ double View::scale() const
 
 void View::set_scale(double scale)
 {
+	/*
+	 * Zooming out has an end, and it is here rather than in one of the
+	 * callers: every way the scale can change passes through this, and a
+	 * capture may be made to fill a fraction of the view but not to become
+	 * a speck in the middle of an empty one.
+	 */
+	if (viewport_ && viewport_->width() > 0) {
+		const pair<Timestamp, Timestamp> extents = get_time_extents();
+		const Timestamp span = extents.second - extents.first;
+
+		if (span > Timestamp(0)) {
+			/* A whole capture, and no more: zooming out past its end
+			 * leaves an empty page with the trace somewhere in it. */
+			const double widest = (span
+				/ viewport_->width()).convert_to<double>();
+
+			scale = min(scale, widest);
+		}
+	}
+
 	if (scale_ != scale) {
 		scale_ = scale;
 
@@ -973,7 +994,11 @@ void View::zoom_waveform_fit()
 		for (const shared_ptr<data::LogicSegment> &segment : logic_data->logic_segments()) {
 			uint64_t first = 0, last = 0;
 
-			if (!segment->get_change_extents(mask, first, last))
+			/* The whole of what the channel does, not its busiest
+			 * stretch: fitting to a waveform is meant to show the
+			 * capture's activity, and a single run of it in the middle
+			 * leaves the rest out of the picture. */
+			if (!segment->get_change_bounds(mask, first, last))
 				continue;
 
 			double rate = segment->samplerate();
@@ -987,8 +1012,17 @@ void View::zoom_waveform_fit()
 		}
 	}
 
-	if (spans.empty())
+	/*
+	 * A capture that never changes has no waveform to fit, and a capture
+	 * that has not arrived yet has no segments: both used to leave the view
+	 * exactly as it was, which reads as a button that does nothing. The
+	 * whole capture is the answer in that case - it is what "fit" means
+	 * when there is nothing narrower to fit to.
+	 */
+	if (spans.empty()) {
+		zoom_fit(false);
 		return;
+	}
 
 	/*
 	 * A channel active across almost the whole capture is not showing a
@@ -1035,8 +1069,10 @@ void View::zoom_waveform_fit()
 
 	assert(viewport_);
 	const int w = viewport_->width();
-	if (w <= 0 || right <= left)
+	if (w <= 0 || right <= left) {
+		zoom_fit(false);
 		return;
+	}
 
 	const Timestamp span(right - left);
 	const Timestamp scale = max(min(span / w, MaxScale), MinScale);
@@ -2335,6 +2371,45 @@ void View::h_scroll_value_changed(int value)
 void View::v_scroll_value_changed()
 {
 	header_->update();
+	viewport_->update();
+}
+
+bool View::marker_grabbed(const ViewItem *item) const
+{
+	const ViewItem *held = grabbed_widget_;
+	return held != nullptr && held != item;
+}
+
+void View::grab_marker(const shared_ptr<ViewItem> &item)
+{
+	TimeMarker *const marker = dynamic_cast<TimeMarker *>(item.get());
+
+	if (!marker) {
+		grabbed_widget_ = nullptr;
+	} else {
+		if (!cursors_shown()) {
+			center_cursors();
+			show_cursors();
+		}
+
+		/* The marks of the pair are the two a finger can pick out; the
+		 * pair itself spans the space between them rather than a place of
+		 * its own, and carrying it would move both at once. */
+		grabbed_widget_ = marker;
+	}
+
+	ruler_->update();
+	viewport_->update();
+}
+
+void View::move_grabbed_marker(float x)
+{
+	if (!grabbed_widget_)
+		return;
+
+	grabbed_widget_->set_time(ruler_->get_absolute_time_from_x_pos(x));
+
+	ruler_->update();
 	viewport_->update();
 }
 

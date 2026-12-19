@@ -25,6 +25,7 @@
 #include <memory>
 
 #include <QPoint>
+#include <QElapsedTimer>
 #include <QWidget>
 
 #include <pv/util.hpp>
@@ -136,6 +137,43 @@ protected:
 	 */
 	virtual bool touch_event(QTouchEvent *event);
 
+	/**
+	 * Follows a finger across the widget so that a press held in place can
+	 * stand for the right button, which a touch screen does not have.
+	 */
+	void touch_press(const QPointF &pos);
+	void touch_move(const QPointF &pos);
+	void touch_release(const QPointF &pos);
+	/* A gesture the system took back: its state is dropped without being
+	 * read as a tap. */
+	void touch_cancel();
+
+public:
+	/**
+	 * Takes back a press whose menu has not opened yet.
+	 *
+	 * The end of a gesture does not always come back to the widget that
+	 * began it: a tap that lands on a channel head is handed to the window
+	 * as a mouse release, and a finger that leaves the screen under a popup
+	 * is never heard from again. The press is therefore taken back from
+	 * outside as well - by the watch that follows every gesture in the
+	 * application, and by the mouse the window makes of one.
+	 */
+	void end_touch_hold();
+
+protected:
+
+	/**
+	 * How long a finger has to stay put before the menu it asks for opens.
+	 *
+	 * A press that is meant as a click lasts a few hundred milliseconds on a
+	 * busy device, and a menu that comes down on one is a menu the user did
+	 * not ask for. Half a second is what the platform itself calls a long
+	 * press, and a tap cannot reach it: lifting the finger takes the question
+	 * back, so the wait only has to be long enough to be meant.
+	 */
+	virtual int touch_hold_ms() const;
+
 protected:
 	bool event(QEvent *event);
 
@@ -158,6 +196,20 @@ protected:
 	pv::views::trace::View &view_;
 	QPoint mouse_point_;
 	QPoint mouse_down_point_;
+	QPointF touch_press_point_;
+	int touch_token_ = 0;
+	bool touch_hold_pending_ = false;
+	/* Whether a finger is still down on this widget, kept apart from the
+	 * flag above because that one is cleared by anything that ends the
+	 * hold - including a synthetic mouse release the platform makes out
+	 * of the same touch - while this one lasts exactly as long as the
+	 * gesture does, and so is the only one a tap can be read from. */
+	bool touch_active_ = false;
+	/* A gesture that went somewhere, and one that waited long enough to open
+	 * its menu: neither is a tap, and a tap is the only one handed on as a
+	 * click when the finger lifts. */
+	bool touch_moved_ = false;
+	bool touch_hold_fired_ = false;
 	pv::util::Timestamp mouse_down_offset_;
 	shared_ptr<ViewItem> mouse_down_item_;
 	double new_offset_;

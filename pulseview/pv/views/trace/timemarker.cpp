@@ -123,6 +123,12 @@ void TimeMarker::paint_label(QPainter &p, const QRect &rect, bool hover)
 	if (!enabled())
 		return;
 
+	/* One marker is carried at a time, and the label of the other one sits
+	 * right over the line the finger is following: it is taken away while
+	 * the marker is held, and comes back when it is let go. */
+	if (view_.marker_grabbed(this))
+		return;
+
 	const qreal x = get_x();
 	QRectF r(label_rect(rect));
 

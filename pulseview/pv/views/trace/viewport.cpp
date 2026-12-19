@@ -79,6 +79,24 @@ static QPointF touch_point_position(const QTouchEvent::TouchPoint &point)
 	return point.pos();
 #endif
 }
+
+/* Qt 6 reports the state as QEventPoint::State, Qt 5 as
+ * Qt::TouchPointState. The values are the same, the types are not, and
+ * comparing the two makes the compiler warn; an int compares cleanly
+ * with the Qt::TouchPoint* constants on both. */
+static int touch_point_state(const QTouchEvent::TouchPoint &point)
+{
+	return static_cast<int>(point.state());
+}
+
+/* One wheel notch, in the eighths of a degree Qt counts in. */
+static constexpr int kWheelNotch = 120;
+
+/* Two-finger vertical scrolling: the share of the viewport height that
+ * one wheel notch moves the channels. Proportional to the viewport so
+ * the same gesture scrolls the same amount of the view on every screen
+ * size and density. */
+static constexpr double kTouchScrollPerNotch = 1.0 / 24.0;
 Viewport::Viewport(View &parent) :
 	ViewWidget(parent),
 	pinch_zoom_active_(false)
@@ -115,6 +133,24 @@ void Viewport::item_hover(const shared_ptr<ViewItem> &item, QPoint pos)
 			Qt::SizeHorCursor : Qt::SizeVerCursor);
 	else
 		unsetCursor();
+}
+
+shared_ptr<ViewItem> Viewport::marker_at(const QPoint &pt)
+{
+	const vector< shared_ptr<TimeItem> > items(view_.time_items());
+
+	/* The one drawn on top is the one the finger can see. */
+	for (auto i = items.rbegin(); i != items.rend(); i++) {
+		if (!(*i)->enabled())
+			continue;
+
+		if ((*i)->hit_box_rect(
+				ViewItemPaintParams(rect(), view_.scale(), view_.offset()))
+				.contains(pt))
+			return *i;
+	}
+
+	return nullptr;
 }
 
 void Viewport::drag()
@@ -168,6 +204,127 @@ bool Viewport::touch_event(QTouchEvent *event)
 {
 	const QList<QTouchEvent::TouchPoint> touchPoints = touch_points(event);
 
+	/*
+	 * A finger that comes down on a mark carries that mark.
+	 *
+	 * A mark is a line a few pixels wide, and a hand travels a little
+	 * sideways while it goes up or down: the press was taken for a drag of
+	 * the page, and the traces scrolled under the finger while the mark it
+	 * meant to move stayed put. The mark takes the gesture instead, and the
+	 * page keeps still until the finger is lifted.
+	 */
+	if (touchPoints.count() == 1) {
+		const QTouchEvent::TouchPoint &point = touchPoints.first();
+		const QPointF position = touch_point_position(point);
+
+		if (touch_point_state(point) == Qt::TouchPointPressed) {
+			touch_marker_ = marker_at(position.toPoint());
+			if (touch_marker_)
+				view_.grab_marker(touch_marker_);
+		}
+
+		if (touch_marker_) {
+			if (touch_point_state(point) == Qt::TouchPointReleased) {
+				view_.grab_marker(nullptr);
+				touch_marker_ = nullptr;
+			} else if (touch_point_state(point) == Qt::TouchPointMoved) {
+				/* The mark follows the finger across the capture, and
+				 * nothing else moves with it. */
+				view_.move_grabbed_marker(position.x());
+			}
+
+			return true;
+		}
+	}
+
+	/*
+	 * A finger has no scroll wheel and no middle button, so one finger
+	 * drags the page - along the time axis, or down the channels - while
+	 * two pinch the scale.
+	 */
+	if (touchPoints.count() == 1) {
+		const QTouchEvent::TouchPoint &point = touchPoints.first();
+		const QPointF position = touch_point_position(point);
+
+		switch (touch_point_state(point)) {
+		case Qt::TouchPointPressed:
+			touch_drag_point_ = position;
+			touch_dragging_ = true;
+			touch_axis_ = -1;
+			break;
+
+		case Qt::TouchPointMoved:
+			if (touch_dragging_) {
+				const QPointF delta = position - touch_drag_point_;
+
+				/*
+				 * A finger never travels along one axis only, and the
+				 * few pixels of drift it carries while the trace is
+				 * panned would drag the channels with it. The gesture
+				 * picks an axis once, and keeps it until the finger is
+				 * lifted.
+				 */
+				if (touch_axis_ < 0) {
+					if (qAbs(delta.x()) < 4.0 && qAbs(delta.y()) < 4.0)
+						break;
+
+					if (qAbs(delta.y()) > qAbs(delta.x())) {
+						/* The setting that allows vertical dragging
+						 * speaks for the finger too: turned off, a
+						 * vertical drag moves nothing at all. */
+						touch_axis_ = allow_vertical_dragging_ ? 1 : 2;
+					} else {
+						touch_axis_ = 0;
+					}
+				}
+
+				if (touch_axis_ == 2)
+					break;
+
+				if (touch_axis_ == 1) {
+					if (qAbs(delta.y()) < 1.0)
+						break;
+
+					/* The channels follow the finger: it drags the page
+					 * rather than the scroll bar. */
+					view_.set_v_offset(-view_.owner_visual_v_offset()
+						- qRound(delta.y()));
+				} else {
+					if (qAbs(delta.x()) < 1.0)
+						break;
+
+					/* The page follows the finger up to its ends and no
+					 * further: dragged past the last sample, the trace
+					 * would leave the screen empty beside the capture. */
+					const double span = view_.scale() * view_.viewport_width();
+					const double last = view_.current_max_offset_ - span;
+					double offset = (double)(view_.offset()
+						- delta.x() * view_.scale());
+
+					offset = std::max(0.0, std::min(last > 0.0 ? last : 0.0, offset));
+
+					view_.set_scale_offset(view_.scale(), offset);
+				}
+
+				touch_drag_point_ = position;
+			}
+			break;
+
+		case Qt::TouchPointReleased:
+			touch_dragging_ = false;
+			touch_axis_ = -1;
+			break;
+
+		default:
+			break;
+		}
+
+		return true;
+	}
+
+	touch_dragging_ = false;
+	touch_axis_ = -1;
+
 	if (touchPoints.count() != 2) {
 		pinch_zoom_active_ = false;
 		return false;
@@ -202,7 +359,7 @@ bool Viewport::touch_event(QTouchEvent *event)
 	if (event->touchPointStates() & Qt::TouchPointReleased) {
 		pinch_zoom_active_ = false;
 
-		if (touchPoint0.state() & Qt::TouchPointReleased) {
+		if (touch_point_state(touchPoint0) == Qt::TouchPointReleased) {
 			// Primary touch released
 			drag_release();
 		} else {
@@ -430,6 +587,19 @@ void Viewport::wheelEvent(QWheelEvent *event)
 
 		view_.set_scale_offset(scale,
 			view_.offset() - pixel_delta.x() * scale);
+
+		/* Two fingers sliding up or down scroll the channels; across, they
+		 * move through time (the line above). The vertical step is a fixed
+		 * share of the viewport height per wheel notch (the Android bridge
+		 * sends one notch, 120 eighths of a degree, as the pixel delta of a
+		 * two-finger slide), so the gesture carries the same distance on
+		 * every screen size and density. A desktop touchpad reports its
+		 * pixel delta in pixels and scrolls at the matching slow rate. */
+		if (pixel_delta.y() != 0) {
+			const double per_pixel = height() * kTouchScrollPerNotch / kWheelNotch;
+			view_.set_v_offset(-view_.owner_visual_v_offset()
+				- qRound(pixel_delta.y() * per_pixel));
+		}
 	} else if (angle_delta.y() != 0) {
 		const int delta = angle_delta.y();
 
@@ -474,7 +644,8 @@ void Viewport::wheelEvent(QWheelEvent *event)
 }
 
 bool Viewport::event(QEvent *event)
-{	if (event->type() == QEvent::NativeGesture) {
+{
+	if (event->type() == QEvent::NativeGesture) {
 		QNativeGestureEvent *gesture =
 			static_cast<QNativeGestureEvent *>(event);
 
@@ -505,6 +676,40 @@ bool Viewport::event(QEvent *event)
 	 * that hands touch events to touch_event(), and going around it would
 	 * drop every touch a screen sends.
 	 */
+	if (event->type() == QEvent::TouchBegin ||
+		event->type() == QEvent::TouchUpdate ||
+		event->type() == QEvent::TouchEnd ||
+		event->type() == QEvent::TouchCancel) {
+		QTouchEvent *touch = static_cast<QTouchEvent *>(event);
+		const QList<QTouchEvent::TouchPoint> points = touch_points(touch);
+		const QPointF at = points.isEmpty() ? QPointF()
+			: touch_point_position(points.first());
+
+		/* Held in place, a finger stands for the right button; the menu it
+		 * opens is the one the desktop opens there. */
+		if (event->type() == QEvent::TouchBegin)
+			touch_press(at);
+		else if (event->type() == QEvent::TouchUpdate)
+			touch_move(at);
+		else if (event->type() == QEvent::TouchEnd)
+			touch_release(at);
+
+		if (event->type() == QEvent::TouchCancel) {
+			touch_cancel();
+			if (touch_marker_) {
+				view_.grab_marker(nullptr);
+				touch_marker_ = nullptr;
+			}
+			touch_dragging_ = false;
+			touch_axis_ = -1;
+			pinch_zoom_active_ = false;
+			return true;
+		}
+
+		if (touch_event(touch))
+			return true;
+	}
+
 	return ViewWidget::event(event);
 }
 

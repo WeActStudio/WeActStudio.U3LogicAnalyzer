@@ -788,15 +788,40 @@ void DecodeTrace::mouse_left_press_event(const QMouseEvent* event)
 
 	// Handle row expansion marker
 	for (DecodeTraceRow& r : rows_) {
-		if (!r.expand_marker_highlighted)
-			continue;
-
-		unsigned int y = get_row_y(&r);
+		/* get_row_y() is the centre of the row, as in paint_fore() and
+		 * draw_annotations(); the press has to be inside the row's own
+		 * extent, which covers expanded rows as well. */
+		const unsigned int y = get_row_y(&r);
 		const QPoint mouse_pos = pv::util::mouse_position(event);
-		if ((mouse_pos.x() > 0) && (mouse_pos.x() <= (int)(ArrowSize + 3 + r.title_width)) &&
-			(mouse_pos.y() > (int)(y - (default_row_height_ / 2))) &&
-			(mouse_pos.y() <= (int)(y + (default_row_height_ / 2)))) {
+		const int half = (int)r.height / 2;
 
+		const bool in_row =
+			(mouse_pos.y() >= (int)y - half) &&
+			(mouse_pos.y() < (int)y + half);
+
+		/*
+		 * The mark is lit by a pointer resting on it, and a finger has no
+		 * pointer to rest: it never is. And six pixels of arrow are not a
+		 * target even for one. The left end of the row answers by itself,
+		 * whether the mark was lit or not; the rest of the title keeps the
+		 * behaviour it had.
+		 *
+		 * What a finger has to hit is a fingertip wide, and a row is
+		 * shorter than that is: the mark's reach takes the row's own
+		 * height whenever that is the larger, so the whole left end of a
+		 * row - not a 24 pixel strip of it - opens the row.
+		 */
+		const int mark_reach = max((int)(ArrowSize * 4),
+			(int)r.height);
+
+		const bool on_mark = (mouse_pos.x() > 0) &&
+			(mouse_pos.x() <= mark_reach);
+
+		const bool on_title = r.expand_marker_highlighted &&
+			(mouse_pos.x() > 0) &&
+			(mouse_pos.x() <= (int)(ArrowSize + 3 + r.title_width));
+
+		if (in_row && (on_mark || on_title)) {
 			if (r.expanded) {
 				r.collapsing = true;
 				r.expanded = false;

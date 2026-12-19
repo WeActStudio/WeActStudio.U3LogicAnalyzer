@@ -301,6 +301,26 @@ public:
 	bool cursors_shown() const;
 
 	/**
+	 * Tells whether another marker is being carried right now, in which
+	 * case the one asked about keeps its label out of the way.
+	 */
+	bool marker_grabbed(const ViewItem *item) const;
+
+	/**
+	 * Takes hold of a mark, or lets go of the one held.
+	 *
+	 * A desktop carries a mark with the keys that pick one out; a screen
+	 * without a keyboard has only the finger, and the finger picks the
+	 * mark it came down on.
+	 */
+	void grab_marker(const shared_ptr<ViewItem> &item);
+
+	/**
+	 * Moves the mark being carried to the time under @a x.
+	 */
+	void move_grabbed_marker(float x);
+
+	/**
 	 * Shows or hides the cursors.
 	 */
 	void show_cursors(bool show = true);

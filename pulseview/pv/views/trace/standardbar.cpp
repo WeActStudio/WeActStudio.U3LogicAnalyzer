@@ -22,12 +22,9 @@
  */
 
 #include <QAction>
-#include <QHBoxLayout>
 #include <QIcon>
-#include <QLabel>
 #include <QMessageBox>
 #include <QSize>
-#include <QWidgetAction>
 
 #include "standardbar.hpp"
 #include "view.hpp"
@@ -45,43 +42,6 @@ namespace views {
 
 namespace trace {
 
-/*
- * A menu row laid out by hand. The style puts the shortcut against a common
- * left edge instead of the right one, which leaves "F" floating in the middle
- * of the menu next to a "Shift+F". A stretch between the two labels pushes
- * every shortcut to the right edge. The row still belongs to an action, so
- * the menu keeps its highlight and its keyboard navigation.
- */
-static QLabel *install_menu_row(QMenu *menu, QWidgetAction *action,
-	const QIcon &icon, const QString &keys)
-{
-	QWidget *row = new QWidget(menu);
-	QHBoxLayout *layout = new QHBoxLayout(row);
-	layout->setContentsMargins(26, 5, 14, 5);
-	layout->setSpacing(8);
-
-	QLabel *icon_label = new QLabel(row);
-	icon_label->setPixmap(icon.pixmap(QSize(16, 16)));
-	icon_label->setAttribute(Qt::WA_TransparentForMouseEvents);
-
-	QLabel *text_label = new QLabel(row);
-	text_label->setAttribute(Qt::WA_TransparentForMouseEvents);
-
-	QLabel *keys_label = new QLabel(keys, row);
-	keys_label->setAttribute(Qt::WA_TransparentForMouseEvents);
-	keys_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-
-	layout->addWidget(icon_label);
-	layout->addWidget(text_label);
-	layout->addStretch(1);
-	layout->addWidget(keys_label);
-
-	action->setDefaultWidget(row);
-	menu->addAction(action);
-
-	return text_label;
-}
-
 StandardBar::StandardBar(Session &session, QWidget *parent,
 	View *view, bool add_default_widgets) :
 	QToolBar("Standard Trace View Toolbar", parent),
@@ -92,8 +52,8 @@ StandardBar::StandardBar(Session &session, QWidget *parent,
 	action_view_zoom_fit_(new QAction(this)),
 	zoom_fit_button_(new pv::widgets::HoverToolButton(this)),
 	menu_zoom_fit_(new QMenu(this)),
-	action_zoom_fit_menu_(new QWidgetAction(this)),
-	action_zoom_waveform_menu_(new QWidgetAction(this)),
+	action_zoom_fit_menu_(new QAction(this)),
+	action_zoom_waveform_menu_(new QAction(this)),
 	action_view_show_cursors_(new QAction(this)),
 	segment_display_mode_selector_(new QToolButton(this)),
 	action_sdm_last_(new QAction(this)),
@@ -166,16 +126,17 @@ StandardBar::StandardBar(Session &session, QWidget *parent,
 		QKeySequence(Qt::Key_F));
 	connect(action_zoom_fit_menu_, SIGNAL(triggered()),
 		action_view_zoom_fit_, SLOT(trigger()));
-	menu_fit_text_ = install_menu_row(menu_zoom_fit_, action_zoom_fit_menu_,
-		QIcon(":/icons/zoom-fit-best.png"), QStringLiteral("F"));
+	action_zoom_fit_menu_->setIcon(QIcon(":/icons/zoom-fit-best.png"));
+	action_zoom_fit_menu_->setText(tr("Zoom to Fit"));
+	menu_zoom_fit_->addAction(action_zoom_fit_menu_);
 
 	Shortcuts::get().bind_action("view.zoom_waveform", "view",
 		action_zoom_waveform_menu_, QKeySequence(Qt::SHIFT | Qt::Key_F));
 	connect(action_zoom_waveform_menu_, SIGNAL(triggered()),
 		this, SLOT(on_actionViewZoomWaveform_triggered()));
-	menu_waveform_text_ = install_menu_row(menu_zoom_fit_,
-		action_zoom_waveform_menu_,
-		QIcon(":/icons/zoom-fit-waveform.svg"), QStringLiteral("Shift+F"));
+	action_zoom_waveform_menu_->setIcon(QIcon(":/icons/zoom-fit-waveform.svg"));
+	action_zoom_waveform_menu_->setText(tr("Zoom to Waveform"));
+	menu_zoom_fit_->addAction(action_zoom_waveform_menu_);
 
 	/*
 	 * The two ways of fitting share one button, the way the decoder results
@@ -252,14 +213,7 @@ void StandardBar::retranslate_ui()
 	action_view_zoom_in_->setText(tr("Zoom &In"));
 	action_view_zoom_out_->setText(tr("Zoom &Out"));
 	action_view_zoom_fit_->setText(tr("Zoom"));
-	/* A label has no mnemonics, and would show the ampersand as it is. */
-	if (menu_fit_text_)
-		menu_fit_text_->setText(tr("Zoom to &Fit").remove(QLatin1Char('&')));
-	if (menu_waveform_text_)
-		menu_waveform_text_->setText(
-			tr("Zoom to &Waveform").remove(QLatin1Char('&')));
-	/* The menu draws its own row, so these two actions show no text of
-	 * their own; the shortcuts page has only the text to name them by. */
+	/* The shortcuts page has only the text to name them by. */
 	action_zoom_fit_menu_->setText(tr("Zoom to &Fit"));
 	action_zoom_waveform_menu_->setText(tr("Zoom to &Waveform"));
 	action_view_show_cursors_->setText(tr("Show &Cursors"));

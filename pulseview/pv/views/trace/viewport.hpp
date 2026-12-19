@@ -88,6 +88,16 @@ private:
 	void item_hover(const shared_ptr<ViewItem> &item, QPoint pos);
 
 	/**
+	 * The mark a finger has come down on, if it landed on one.
+	 *
+	 * A mark is what the trace is read with, and a press on it means to
+	 * carry it; the page would otherwise take the gesture for a drag of
+	 * its own and scroll the traces under a finger that was moving the
+	 * mark.
+	 */
+	shared_ptr<ViewItem> marker_at(const QPoint &pt);
+
+	/**
 	 * Sets this item into the dragged state.
 	 */
 	void drag();
@@ -151,6 +161,14 @@ private:
 	double pinch_offset0_;
 	double pinch_offset1_;
 	bool pinch_zoom_active_;
+	QPointF touch_drag_point_;
+	bool touch_dragging_ = false;
+	/* The mark the finger is carrying, if the press landed on one. */
+	shared_ptr<ViewItem> touch_marker_;
+	/* Which way the finger decided to go: -1 until it has moved far enough
+	 * to tell, then 0 across the time axis, 1 down the channels, and 2 for
+	 * a vertical drag that the settings do not allow. */
+	int touch_axis_ = -1;
 	QPointF measure_start_, measure_mid_, measure_end_;
 
 	QString memory_note_;
