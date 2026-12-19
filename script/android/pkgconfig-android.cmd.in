@@ -1,0 +1,8 @@
+@echo off
+rem pkg-config that sees only the cross-compiled libraries.
+rem meson runs its own pkg-config lookups and ignores the environment, so the
+rem search path is pinned here instead of in the caller.
+set PKG_CONFIG_LIBDIR=J:\android\deps\lib\pkgconfig
+set PKG_CONFIG_PATH=
+set PKG_CONFIG_SYSROOT_DIR=
+"D:\msys64\mingw64\bin\pkg-config.exe" %*

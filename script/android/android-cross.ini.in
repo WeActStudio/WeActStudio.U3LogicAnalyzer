@@ -1,0 +1,20 @@
+[binaries]
+c = '@TOOLCHAIN@/bin/aarch64-linux-android@API@-clang.cmd'
+cpp = '@TOOLCHAIN@/bin/aarch64-linux-android@API@-clang++.cmd'
+ar = '@TOOLCHAIN@/bin/llvm-ar.exe'
+strip = '@TOOLCHAIN@/bin/llvm-strip.exe'
+pkg-config = '@SCRIPT_DIR@/pkgconfig-android.cmd'
+
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'armv8-a'
+endian = 'little'
+
+[properties]
+pkg_config_libdir = '@DEPS@/lib/pkgconfig'
+
+[built-in options]
+c_args = ['-I@DEPS@/include', '-fPIC', '-Wno-error=format-security', '-Wno-error=format-nonliteral', '-Wno-error=incompatible-function-pointer-types', '-Wno-error=cast-function-type', '-Wno-error=unused-command-line-argument']
+c_link_args = ['-L@DEPS@/lib']
+default_library = 'static'

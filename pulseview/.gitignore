@@ -35,7 +35,6 @@ android/assets/
 android/res/drawable/
 android/res/values/bundled_libs.xml
 android/res/*/strings.xml
-android/res/xml/device_filter.xml
 android/build.xml
 android/project.properties
 android/local.properties

@@ -11,3 +11,15 @@ CMakeCache.txt
 /CODE_REVIEW.md
 /ADD_LIBUSB_DRIVER.md
 /DESIGN-channel-filter-and-buffer-threshold.md
+
+# The touch injector built by script/android/touch/build-touch.sh
+/script/android/touch/pv_touch.arm64
+/script/android/touch/pv_touch.x86_64
+/script/android/touch/.pv_touch.stamp
+# ...and what the touch tests leave behind: screenshots and bytecode
+/script/android/touch/*.png
+/script/android/touch/__pycache__/
+
+# androiddeployqt copies the apk to the path given to --apk; a call that
+# passed a flag there dropped one of these in the repository root
+/--debug
