@@ -883,6 +883,10 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
 <context>
     <name>pv::dialogs::Settings</name>
     <message>
+        <source>Settings</source>
+        <translation>Configuraciones</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="210"/>
         <location filename="../pv/dialogs/settings.cpp" line="289"/>
         <source>General</source>
@@ -2201,6 +2205,11 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
         <location filename="../pv/util.cpp" line="474"/>
         <source>Confirm</source>
         <translation>Confirmar</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
+        <source>Close</source>
+        <translation>Cerrar</translation>
     </message>
 </context>
 <context>

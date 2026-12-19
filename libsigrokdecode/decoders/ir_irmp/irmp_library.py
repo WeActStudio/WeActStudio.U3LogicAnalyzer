@@ -24,6 +24,7 @@ Python binding for the IRMP library.
 
 import ctypes
 import platform
+import sys
 
 class IrmpLibrary:
     '''
@@ -51,6 +52,10 @@ class IrmpLibrary:
         Determine the library filename depending on the platform.
         '''
 
+        # Android reports its system name as 'Android' rather than 'Linux',
+        # so the kernel name says nothing about which library format to use.
+        if sys.platform == 'android':
+            return 'libirmp.so'
         if platform.uname()[0] == 'Linux':
             return 'libirmp.so'
         if platform.uname()[0] == 'Darwin':

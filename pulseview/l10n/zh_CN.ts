@@ -884,6 +884,10 @@ Please check the device connection and firmware file.</source>
 <context>
     <name>pv::dialogs::Settings</name>
     <message>
+        <source>Settings</source>
+        <translation>设置</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="210"/>
         <location filename="../pv/dialogs/settings.cpp" line="289"/>
         <source>General</source>
@@ -2210,6 +2214,11 @@ Reinstall the application to restore it.</source>
         <location filename="../pv/toolbars/mainbar.cpp" line="399"/>
         <source>Export to a New Session</source>
         <translation>导出到新会话</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
+        <source>Close</source>
+        <translation>关闭</translation>
     </message>
 </context>
 <context>

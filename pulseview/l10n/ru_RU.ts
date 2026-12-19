@@ -884,6 +884,10 @@ Please check the device connection and firmware file.</source>
 <context>
     <name>pv::dialogs::Settings</name>
     <message>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="394"/>
         <location filename="../pv/mainwindow.cpp" line="3496"/>
         <source>Use colored trace &amp;background</source>
@@ -2202,6 +2206,11 @@ Please check the device connection and firmware file.</source>
 Device already restart.</source>
         <translation>Прошивка успешно обновлена!
 Устройство уже перезапущено.</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
+        <source>Close</source>
+        <translation>Закрыть</translation>
     </message>
 </context>
 <context>

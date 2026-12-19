@@ -887,6 +887,10 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
 <context>
     <name>pv::dialogs::Settings</name>
     <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="210"/>
         <location filename="../pv/dialogs/settings.cpp" line="289"/>
         <source>General</source>
@@ -2210,6 +2214,11 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <location filename="../pv/util.cpp" line="474"/>
         <source>Confirm</source>
         <translation>Bestätigen</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>
