@@ -49,6 +49,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+
 #include "settings.hpp"
 
 #include "pv/application.hpp"
@@ -87,10 +88,35 @@ public:
 
 	QSize sizeHint() const final
 	{
-		int width = sizeHintForColumn(0) + frameWidth() * 2 + 5;
-		if (verticalScrollBar()->isVisible())
-			width += verticalScrollBar()->width();
-		return QSize(width, 100);
+		/* The bar is left out of the measure: asking from inside a size hint
+		 * whether it is visible makes the hint depend on a layout that
+		 * depends on the hint, and the two chase each other for a pass. */
+		return QSize(sizeHintForColumn(0) + frameWidth() * 2 + 8, 100);
+	}
+};
+
+/**
+ * Special version of a QStackedWidget that is measured in height by the page
+ * it shows.
+ *
+ * The stock stack answers with the tallest of its pages, and the area around
+ * it takes that as the height to scroll: a short page then sits beside a
+ * scroll bar that has nothing to scroll. Only the page on show is visible, so
+ * only its height is of any use to the area.
+ */
+class PageStack: public QStackedWidget
+{
+public:
+	bool hasHeightForWidth() const final
+	{
+		QWidget *page = currentWidget();
+		return page ? page->hasHeightForWidth() : false;
+	}
+
+	int heightForWidth(int width) const final
+	{
+		QWidget *page = currentWidget();
+		return page ? page->heightForWidth(width) : -1;
 	}
 };
 
@@ -101,6 +127,7 @@ Settings::Settings(DeviceManager &device_manager, QWidget *parent) :
 {
 	resize(600, 400);
 
+	setWindowTitle(tr("Settings"));
 	setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
 	// Create log view
@@ -112,20 +139,32 @@ Settings::Settings(DeviceManager &device_manager, QWidget *parent) :
 	page_list->setMovement(QListView::Static);
 	page_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
-	pages = new QStackedWidget;
+	pages = new PageStack();
+
+	/*
+	 * The stack is drawn at the size of the area it is put in, and every
+	 * page at that width. Left to the measure of its pages, the widest and
+	 * tallest of them decides the size of all of them: the others are cut
+	 * off at the right edge instead of folding to fit, and a short page is
+	 * given a scroll bar for the room a tall one needs. The height the page
+	 * on show needs is set in update_page_height().
+	 */
+	pages->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+
 	create_pages();
 	page_list->setCurrentIndex(page_list->model()->index(0, 0));
 
 	/*
-	 * The pages are shown through a scroll area, so that the height
-	 * they ask for does not decide the height of the dialog. The two
-	 * styles the application is made for lay a row out at very
-	 * different heights -- a check box asks for 15 pixels under Fusion
-	 * and for 34 under FluentUI3, which over the rows of the views page
-	 * is 230 pixels -- so a dialog that is sized to whichever style is
-	 * in use would grow when the style is changed from inside it, by
-	 * the height of a page that is not even on screen, and would keep
-	 * the height it grew to. The pages scroll instead.
+	 * The pages are shown through a scroll area, so that the height they ask
+	 * for does not decide the height of the dialog: the two styles the
+	 * application is made for lay a row out at very different heights, and a
+	 * dialog sized to whichever is in use would grow when the style is
+	 * changed from inside it. The pages scroll instead.
+	 *
+	 * The area takes the room the dialog has. Left to its own size hint it
+	 * is laid out once at that size and never agrees with the room it is
+	 * given, and the list beside it ends up with rows drawn in one place and
+	 * taking clicks in another.
 	 */
 	page_area = new QScrollArea();
 	page_area->setWidget(pages);
@@ -136,34 +175,36 @@ Settings::Settings(DeviceManager &device_manager, QWidget *parent) :
 	// Create the rest of the dialog
 	QHBoxLayout *tab_layout = new QHBoxLayout;
 	tab_layout->addWidget(page_list);
-	tab_layout->addWidget(page_area, Qt::AlignLeft);
+	tab_layout->addWidget(page_area, 1);
 
 	QDialogButtonBox *button_box = new QDialogButtonBox(
 		QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 
+	/* The body takes what is left once the buttons have their row; split
+	 * evenly, it is given less than it shows. */
 	QVBoxLayout* root_layout = new QVBoxLayout(this);
-	root_layout->addLayout(tab_layout);
+	root_layout->addLayout(tab_layout, 1);
 	root_layout->addWidget(button_box);
-
-	/*
-	 * Open with the width and the height of the pages. A scroll area
-	 * reports a height of its own rather than the height of what it
-	 * shows, so the pages are asked for their size to give the dialog
-	 * the size it would come out with on its own.
-	 *
-	 * The height is let go of again as soon as the dialog has been
-	 * sized (see showEvent), so that a style that asks for more room
-	 * than the dialog has leaves the pages scrolling instead of pushing
-	 * the dialog taller. The width is kept: it comes from the page
-	 * list, the frames and the log view rather than from the height of
-	 * a row, and a page narrower than its own width would clip.
-	 */
-	page_area->setMinimumSize(pages->sizeHint());
 
 	connect(button_box, SIGNAL(accepted()), this, SLOT(accept()));
 	connect(button_box, SIGNAL(rejected()), this, SLOT(reject()));
 	connect(page_list, SIGNAL(currentItemChanged(QListWidgetItem*, QListWidgetItem*)),
 		this, SLOT(on_page_changed(QListWidgetItem*, QListWidgetItem*)));
+
+	/* The page on show was chosen before anything was connected, so it has
+	 * not been given its height yet. */
+	on_page_changed(page_list->currentItem(), nullptr);
+	root_layout->activate();
+
+	/*
+	 * A little over half of the window it is opened from, as it is on the
+	 * desktop, and never narrower than the widest page asks for: the pages
+	 * are drawn at the width of the area, so a narrower dialog would have
+	 * to fold their rows or cut them off.
+	 */
+	const QWidget *owner = parent ? parent->window() : nullptr;
+	const int share = owner ? owner->width() * 57 / 100 : 0;
+	resize(qMax(share, layout()->sizeHint().width()), height());
 
 	// Start to record changes
 	GlobalSettings settings;
@@ -273,6 +314,15 @@ QPlainTextEdit *Settings::create_log_view() const
 	log_view->setWordWrapMode(QTextOption::NoWrap);
 	log_view->setCenterOnScroll(true);
 
+	/*
+	 * A log is read by copying out of it, and a phone copies by holding a
+	 * finger on the text. Read-only is what stops the text being typed
+	 * into; it is not what allows it to be taken. Both are asked for here,
+	 * because the flags a read-only page starts with are the mouse alone.
+	 */
+	log_view->setTextInteractionFlags(
+		Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+
 	log_view->appendHtml(logging.get_log());
 	connect(&logging, SIGNAL(logged_text(QString)),
 		log_view, SLOT(appendHtml(QString)));
@@ -293,6 +343,16 @@ QWidget *Settings::get_general_settings_form(QWidget *parent) const
 	form_layout->addWidget(general_group);
 
 	QFormLayout *general_layout = new QFormLayout();
+
+	/*
+	 * The desktop's arrangement, kept as it is: a label on the left and its
+	 * field on the right. A row is only folded - the field under its label
+	 * - where the width cannot hold both, so a page opens the same way it
+	 * does on the desktop and stays readable where the room runs out.
+	 */
+	general_layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+	general_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	general_layout->setLabelAlignment(Qt::AlignLeft);
 	general_group->setLayout(general_layout);
 
 	// Generate language combobox
@@ -399,6 +459,16 @@ QWidget *Settings::get_view_settings_form(QWidget *parent)
 	form_layout->addWidget(trace_view_group);
 
 	QFormLayout *trace_view_layout = new QFormLayout();
+
+	/*
+	 * The desktop's arrangement, kept as it is: a label on the left and its
+	 * field on the right. A row is only folded - the field under its label
+	 * - where the width cannot hold both, so a page opens the same way it
+	 * does on the desktop and stays readable where the room runs out.
+	 */
+	trace_view_layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+	trace_view_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	trace_view_layout->setLabelAlignment(Qt::AlignLeft);
 	trace_view_group->setLayout(trace_view_layout);
 
 	cb = create_checkbox(GlobalSettings::Key_View_ColoredBG,
@@ -509,6 +579,16 @@ QWidget *Settings::get_decoder_settings_form(QWidget *parent)
 	form_layout->addWidget(decoder_group);
 
 	QFormLayout *decoder_layout = new QFormLayout();
+
+	/*
+	 * The desktop's arrangement, kept as it is: a label on the left and its
+	 * field on the right. A row is only folded - the field under its label
+	 * - where the width cannot hold both, so a page opens the same way it
+	 * does on the desktop and stays readable where the room runs out.
+	 */
+	decoder_layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+	decoder_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	decoder_layout->setLabelAlignment(Qt::AlignLeft);
 	decoder_group->setLayout(decoder_layout);
 
 	cb = create_checkbox(GlobalSettings::Key_Dec_InitialStateConfigurable,
@@ -526,11 +606,15 @@ QWidget *Settings::get_decoder_settings_form(QWidget *parent)
 	connect(ann_export_format_, SIGNAL(textChanged(const QString&)),
 		this, SLOT(on_dec_exportFormat_changed(const QString&)));
 	decoder_layout->addRow(tr("Annotation export format"), ann_export_format_);
+	/* The two lines that explain the format are the widest thing on this
+	 * page; folded, they cost a line each and fit a narrow dialog. */
 	QLabel *description_1 = new QLabel(tr("%s = sample range; %d: decoder name; %r: row name; %c: class name"));
 	description_1->setAlignment(Qt::AlignRight);
+	description_1->setWordWrap(true);
 	decoder_layout->addRow(description_1);
 	QLabel *description_2 = new QLabel(tr("%1: longest annotation text; %a: all annotation texts; %q: use quotation marks"));
 	description_2->setAlignment(Qt::AlignRight);
+	description_2->setWordWrap(true);
 	decoder_layout->addRow(description_2);
 
 	return form;
@@ -662,7 +746,8 @@ QWidget *Settings::get_logging_page(QWidget *parent) const
 		SLOT(on_log_logLevel_changed(int)));
 
 	QHBoxLayout *loglevel_layout = new QHBoxLayout();
-	loglevel_layout->addWidget(new QLabel(tr("Log level:")));
+	QLabel *loglevel_label = new QLabel(tr("Log level:"));
+	loglevel_layout->addWidget(loglevel_label);
 	loglevel_layout->addWidget(loglevel_sb);
 
 	// Background buffer size
@@ -676,8 +761,18 @@ QWidget *Settings::get_logging_page(QWidget *parent) const
 		SLOT(on_log_bufferSize_changed(int)));
 
 	QHBoxLayout *buffersize_layout = new QHBoxLayout();
-	buffersize_layout->addWidget(new QLabel(tr("Length of background buffer:")));
+	QLabel *buffersize_label = new QLabel(tr("Length of background buffer:"));
+	buffersize_layout->addWidget(buffersize_label);
 	buffersize_layout->addWidget(buffersize_sb);
+
+	/*
+	 * The row of controls is as wide as everything in it added up, and the
+	 * two names in it are what makes it wider than a narrow window. Given a
+	 * fold, the names take the room that is left instead of pushing the
+	 * buttons past the right edge.
+	 */
+	loglevel_label->setWordWrap(true);
+	buffersize_label->setWordWrap(true);
 
 	// Save to file
 	QPushButton *save_log_pb = new QPushButton(
@@ -686,18 +781,40 @@ QWidget *Settings::get_logging_page(QWidget *parent) const
 	connect(save_log_pb, SIGNAL(clicked(bool)),
 		this, SLOT(on_log_saveToFile_clicked(bool)));
 
-	// Pop out
+#ifndef Q_OS_ANDROID
+	/*
+	 * A window of its own is a desktop's way of giving the log the rest of
+	 * the screen. A phone has one window and the log already fills it: the
+	 * second window opens as a sub-window the size of the first, and the
+	 * button is left out rather than opening something with nowhere to go.
+	 */
 	QPushButton *pop_out_pb = new QPushButton(
 		QIcon(":/icons/window-new.png"),
 		tr("&Pop out"));
 	connect(pop_out_pb, SIGNAL(clicked(bool)),
 		this, SLOT(on_log_popOut_clicked(bool)));
+#endif
 
-	QHBoxLayout *control_layout = new QHBoxLayout();
-	control_layout->addLayout(loglevel_layout);
-	control_layout->addLayout(buffersize_layout);
-	control_layout->addWidget(save_log_pb);
-	control_layout->addWidget(pop_out_pb);
+	/*
+	 * The fields take a row and the buttons the row under them. In one row
+	 * the four of them ask for more width than a narrow dialog has, and
+	 * what does not fit is cut off rather than folded.
+	 */
+	QHBoxLayout *fields_layout = new QHBoxLayout();
+	fields_layout->addLayout(loglevel_layout);
+	fields_layout->addLayout(buffersize_layout);
+	fields_layout->addStretch(1);
+
+	QHBoxLayout *buttons_layout = new QHBoxLayout();
+	buttons_layout->addWidget(save_log_pb);
+#ifndef Q_OS_ANDROID
+	buttons_layout->addWidget(pop_out_pb);
+#endif
+	buttons_layout->addStretch(1);
+
+	QVBoxLayout *control_layout = new QVBoxLayout();
+	control_layout->addLayout(fields_layout);
+	control_layout->addLayout(buttons_layout);
 
 	QVBoxLayout *root_layout = new QVBoxLayout();
 	root_layout->addLayout(control_layout);
@@ -712,19 +829,6 @@ QWidget *Settings::get_logging_page(QWidget *parent) const
 void Settings::showEvent(QShowEvent *event)
 {
 	QDialog::showEvent(event);
-
-	if (!page_area->minimumHeight())
-		return;
-
-	/*
-	 * The dialog has the height of its pages by now, so let go of the
-	 * height that was asked for: from here on the pages scroll rather
-	 * than ask for the dialog to be taller, which is what keeps a
-	 * change of style from changing the size of the dialog. Letting go
-	 * in the next turn of the event loop keeps the size the layout has
-	 * just given the dialog.
-	 */
-	QTimer::singleShot(0, this, [this]() { page_area->setMinimumHeight(0); });
 }
 
 void Settings::fit_height_to_pages()
@@ -739,7 +843,7 @@ void Settings::fit_height_to_pages()
 	 * take the rest of the height of the dialog.
 	 */
 	const int around = height() - page_area->height();
-	int wanted = pages->sizeHint().height() + around;
+	int wanted = qMax(pages->sizeHint().height(), pages->minimumHeight()) + around;
 
 	/* A page taller than the screen would put the buttons out of
 	 * reach; the rest of the page is reached by scrolling it. */
@@ -784,6 +888,43 @@ void Settings::on_page_changed(QListWidgetItem *current, QListWidgetItem *previo
 		current = previous;
 
 	pages->setCurrentIndex(page_list->row(current));
+
+	update_page_height();
+}
+
+void Settings::resizeEvent(QResizeEvent *event)
+{
+	QDialog::resizeEvent(event);
+
+	if (pages && page_area)
+		update_page_height();
+}
+
+void Settings::update_page_height()
+{
+	QWidget *page = pages->currentWidget();
+	if (!page)
+		return;
+
+	/*
+	 * The area shows one page at a time, and a page is as tall as its rows
+	 * make it. Told nothing, the stack is shrunk to the viewport and the
+	 * rows inside are squeezed until the last of them is cut off; given the
+	 * height the page asks for, the area scrolls instead.
+	 *
+	 * A row that has been folded over is taller than the height it asked
+	 * for at its natural width, so the height is taken at the width the
+	 * page is drawn with.
+	 */
+	int height = page->sizeHint().height();
+
+	const int width = page_area->viewport()->width();
+	if (width > 0 && page->hasHeightForWidth())
+		height = page->heightForWidth(width);
+
+	if (height != pages->minimumHeight())
+		pages->setMinimumHeight(height);
+
 }
 
 void Settings::on_general_language_changed(const QString &text)

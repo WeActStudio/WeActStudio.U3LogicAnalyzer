@@ -39,6 +39,7 @@
 #include <QHash>
 #include <QSet>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <pv/popups/channels.hpp>
@@ -243,6 +244,12 @@ public:
 	void set_device_selector_visible(bool visible);
 
 	/**
+	 * Lets the platform rearrange the bar after it was filled the desktop
+	 * way. The desktop build links a version that does nothing.
+	 */
+	void apply_platform_layout();
+
+	/**
 	 * The mode button and the run button both act on a device: what to do
 	 * when it is started, and starting it at all. A page that shows a file
 	 * has nothing to start, and a snapshot has nothing to ask for either.
@@ -378,6 +385,10 @@ private:	void update_device_config_widgets();
 	 * thing is_device_upgrading() reports. */
 	bool upgrade_mask_up_ = false;
 	int filter_percent_ = -1;
+	/* When the filter cover went up, and a token that tells a pending
+	 * dismissal from one this cover has already been replaced for. */
+	QElapsedTimer filter_shown_;
+	int filter_token_ = 0;
 	bool device_offline_ = false;
 	void renew_samplecount_samplerate(uint64_t samplerate,uint64_t samplerate_max);
 	void get_decoder_list_default(QString decoder_name);

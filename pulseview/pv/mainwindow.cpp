@@ -85,6 +85,7 @@
 #include "globalsettings.hpp"
 #include "fluentui3colors.h"
 #include "toolbars/mainbar.hpp"
+#include "platform_hooks.hpp"
 #include "widgets/devicetoolbutton.hpp"
 #include "storesession.hpp"
 #include "shortcuts.hpp"
@@ -164,10 +165,19 @@ MainWindow::MainWindow(QWidget *parent) :
 	sessions_.resize(0);
 	setup_ui();
 	restore_ui_settings();
+
+	/* The platform takes over what follows the window for its whole life. */
+	pv::platform::install_window_hooks(this);
 }
 
 bool MainWindow::checkSystemRequirements()
 {
+	/* The memory floor below is a desktop rule; a phone reports a restricted
+	 * /proc/meminfo and the value says nothing about what the process can
+	 * actually use. */
+	if (pv::platform::skip_memory_check())
+		return true;
+
 	int memFree = 0;
 
 #ifdef _WIN32
@@ -262,7 +272,11 @@ bool MainWindow::checkSystemRequirements()
 
 bool MainWindow::checkUdevRules()
 {
-#ifndef __linux__
+	/* udev is a Linux desktop rule; the phone has no rules file to install. */
+	if (pv::platform::skip_udev_check())
+		return true;
+
+#if !defined(__linux__)
 	return true;
 #else
 	const pv::util::MissingUdevRules missing = pv::util::udev_rules_missing();
@@ -664,11 +678,18 @@ void MainWindow::make_dock_floatable(QDockWidget *dock)
 
 				dock->show();
 
+				/*
+				 * The panel that was just put back is asked for its room
+				 * once it has one. A panel the window no longer holds -
+				 * closed in the meanwhile - is not in its layout, and
+				 * resizeDocks() answers that with a warning and no change,
+				 * so it is left alone.
+				 */
 				QTimer::singleShot(0, dock, [dock]() {
 					QMainWindow *w =
 						qobject_cast<QMainWindow *>(dock->parentWidget());
 
-					if (!w)
+					if (!w || w->dockWidgetArea(dock) == Qt::NoDockWidgetArea)
 						return;
 
 					const int room = qMax(240, qMin(w->width() / 3, 480));
@@ -782,7 +803,7 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 			main_bar = make_shared<MainBar>(session, this, tv);
 			dock_main->addToolBar(main_bar.get());
 			main_bar->setMovable(false);
-
+			pv::platform::place_bars(dock_main);
 			connect(main_bar.get(), SIGNAL(memory_estimate(qint64)),
 				this, SLOT(on_memory_estimate(qint64)));
 			connect(main_bar.get(), SIGNAL(device_attached()), this, SLOT(on_device_attached()));
@@ -813,6 +834,7 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 				new pv::views::trace::StandardBar(session, this, tv);
 			dock_main->addToolBar(standard_bar);
 			standard_bar->setMovable(false);
+			pv::platform::place_bars(dock_main);
 			standard_bar->action_view_show_cursors()->setChecked(tv->cursors_shown());
 		}
 	}
@@ -887,8 +909,10 @@ shared_ptr<subwindows::SubWindowBase> MainWindow::add_subwindow(
 	}
 
 	// main_window->addDockWidget(Qt::TopDockWidgetArea, dock);
-	main_window->addDockWidget(Qt::RightDockWidgetArea, dock);
-	dock->setAllowedAreas(Qt::RightDockWidgetArea);
+	if (!pv::platform::panel_placement(main_window, dock)) {
+		main_window->addDockWidget(Qt::RightDockWidgetArea, dock);
+		dock->setAllowedAreas(Qt::RightDockWidgetArea);
+	}
 	make_dock_floatable(dock);
 
 	// Insert a QMainWindow into the dock widget to allow for a tool bar
@@ -940,11 +964,13 @@ shared_ptr<subwindows::SubWindowBase> MainWindow::add_subwindow(
 		toolbar->setMovable(false);
 	}
 
-	if (w->minimum_width() > 0)
-		/* Never narrower than what the window holds. */
-		dock->setMinimumSize(w->minimum_width(), 0);
+	if (!pv::platform::panel_placement(main_window, dock)) {
+		if (w->minimum_width() > 0)
+			/* Never narrower than what the window holds. */
+			dock->setMinimumSize(w->minimum_width(), 0);
 
-	track_sub_window_width(dock, w->minimum_width());
+		track_sub_window_width(dock, w->minimum_width());
+	}
 
 	return w;
 }
@@ -2950,6 +2976,17 @@ void MainWindow::remove_session(shared_ptr<Session> session)
 	const bool hosted = session && session->main_bar().get() ==
 		toolbars::MainBar::hot_plug_owner();
 	const bool was_file = session && session->using_file_device();
+	/* The capture page, closed after its capture was saved to a file. */
+	const bool was_capture_page = session && session == default_session_;
+
+	/*
+	 * What the page last said its capture would need is kept per bar, and
+	 * the bar goes with the page. A number left behind under the address
+	 * of a bar that is gone is read - and cast - the next time any page
+	 * reports its own, which is how closing a page used to crash.
+	 */
+	if (session && session->main_bar())
+		memory_estimates_.remove(session->main_bar().get());
 
 	// Determine the height of the button before it collapses
 	// int h = new_session_button_->height();
@@ -2978,21 +3015,31 @@ void MainWindow::remove_session(shared_ptr<Session> session)
 	sessions_.remove_if([&](shared_ptr<Session> s) {
 		return s == session; });
 
+	if (was_capture_page)
+		default_session_.reset();
+
 	/*
 	 * A page holding a file can be the last one, and then there is nothing
 	 * left to capture with: the board page the program opens with takes its
 	 * place, and the watcher with it. A page that held a board is another matter
 	 * - that is the last board the user had, and closing it is what he meant.
+	 * The capture page closed after its capture was saved is the exception:
+	 * the page was the file by then, so a fresh capture page takes its place
+	 * the same way, whether or not other pages are left beside it.
 	 *
 	 * Put off for a turn: the page that just went is still alive in this
 	 * function, and the board page may rebuild the device manager and delete
 	 * the old one under it.
 	 */
-	if (sessions_.empty() && was_file) {
-		QTimer::singleShot(0, this, [this]() {
-			if (!sessions_.empty())
+	if (was_capture_page || (sessions_.empty() && was_file)) {
+		QTimer::singleShot(0, this, [this, was_capture_page]() {
+			if (!was_capture_page && !sessions_.empty())
 				return;
 			add_default_session();
+			/* The watcher belonged to the page that went, or was handed
+			 * to another page on the way out; the capture page owns it. */
+			if (toolbars::MainBar *const owner = toolbars::MainBar::hot_plug_owner())
+				owner->hot_plug_stop();
 			start_hot_plug();
 		});
 	}
@@ -3119,9 +3166,9 @@ void MainWindow::add_default_session()
 	}
 
 	shared_ptr<Session> session = nullptr;
-	if( sessions_.size() == 0){
+	if (sessions_.empty() || !default_session_) {
 		session = add_session();
-	}else{
+	} else {
 		session = sessions_.front();
 	}
 	session->update_device_manager(device_manager_);
@@ -3292,6 +3339,9 @@ void MainWindow::add_default_session()
 	default_session_ = session;
 	update_session_roles();
 	update_session_tabs();
+	/* A capture page brought back after the old one was closed lands at
+	 * the end of the strip; the capture page is the first tab. */
+	keep_capture_tab_first();
 
 	report_stalled_devices();
 }
@@ -3451,6 +3501,7 @@ void MainWindow::changeEvent(QEvent *event)
 
 	QMainWindow::changeEvent(event);
 }
+
 
 void MainWindow::retranslate_ui()
 {
@@ -3654,7 +3705,8 @@ void MainWindow::update_acq_button(Session *session)
 	run_stop_button_->setText((state == pv::Session::Stopped) ?
 		run_caption : tr("Stop"));
 	if (last_focused_session_ && last_focused_session_->main_bar()) {
-		last_focused_session_->main_bar()->update_runstop_status(session->is_repeat_acquisition_?Session::Running : state);
+		last_focused_session_->main_bar()->update_runstop_status(
+			(session && session->is_repeat_acquisition_) ? Session::Running : state);
 	}
 }
 
@@ -3670,6 +3722,9 @@ void MainWindow::save_ui_settings()
 
 void MainWindow::restore_ui_settings()
 {
+	if (pv::platform::skip_layout_restore())
+		return;
+
 	QSettings settings;
 
 	settings.beginGroup("MainWindow");
@@ -3712,8 +3767,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
 		dialog.setFont(font);
 		dialog.setWindowFlags(dialog.windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
-#ifdef __linux__
-		// X11 decorations squeeze the title text on a narrow dialog.
+#if defined(__linux__) && !defined(__ANDROID__)
+		// X11 decorations squeeze the title text on a narrow dialog. The
+		// phone defines __linux__ too, and its window has no decoration to
+		// squeeze anything: there the width is the one the text asks for.
 		dialog.setMinimumWidth(400);
 #endif
 
@@ -3739,6 +3796,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
 		// Connect the signal
 		connect(discardBtn, &QPushButton::clicked, &dialog, &QDialog::accept);
 		connect(cancelBtn, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+		/* A key pressed without reading must not throw the capture away:
+		 * the way out that keeps the data is the one Enter takes. */
+		discardBtn->setAutoDefault(false);
+		cancelBtn->setDefault(true);
 
 		// Run the dialog
 		if (dialog.exec() == QDialog::Rejected)
@@ -3951,6 +4013,28 @@ static void start_capture_on(const shared_ptr<Session> &session, int mode)
 	});
 }
 
+/*
+ * A stop pressed between the frames of a repeat: the session has already
+ * reported Stopped, so no state change will come to fix the button and the
+ * controls, which were left reading Stop because the repeat was still armed.
+ * Put both back here.
+ */
+void MainWindow::refresh_after_repeat_stop(Session *session)
+{
+	if (!session)
+		return;
+
+	if (session->main_bar()) {
+		session->main_bar()->update_runstop_status(Session::Stopped);
+		session->main_bar()->set_capture_state(Session::Stopped);
+	}
+	if (session == last_focused_session_.get()) {
+		run_stop_button_->setIcon(icon_grey_);
+		run_stop_button_->setText(session->using_file_device() ?
+			tr("Reload") : tr("Run"));
+	}
+}
+
 void MainWindow::on_run_stop_clicked()
 {
 	GlobalSettings settings;
@@ -3971,14 +4055,17 @@ void MainWindow::on_run_stop_clicked()
 		bool any_running = any_of(hw_sessions.begin(), hw_sessions.end(),
 				[](const shared_ptr<Session> &s)
 				{ return (s->get_capture_state() == Session::AwaitingTrigger) ||
-						(s->get_capture_state() == Session::Running); });
+						(s->get_capture_state() == Session::Running) ||
+						s->is_repeat_acquisition_; });
 
 		const int mode = last_focused_session_->main_bar()->capture_mode_;
 		for (shared_ptr<Session> s : hw_sessions){
-			if (any_running)
+			if (any_running) {
 				s->stop_capture();
-			else
+				refresh_after_repeat_stop(s.get());
+			} else {
 				start_capture_on(s, mode);
+			}
 		}
 	} else {
 		shared_ptr<Session> session = last_focused_session_;
@@ -3986,12 +4073,16 @@ void MainWindow::on_run_stop_clicked()
 			return;
 		switch (session->get_capture_state()) {
 		case Session::Stopped:
-			/*
-			 * A repeat that has run its last frame is stopped already; the
-			 * flag is all that is left over, and the next press starts a
-			 * fresh run rather than pretending to stop one.
-			 */
-			session->is_repeat_acquisition_ = false;
+			if (session->is_repeat_acquisition_) {
+				/*
+				 * A repeat sits between frames with the state already back at
+				 * Stopped while the button still reads Stop. This press is
+				 * asking to stop that run, not to begin another one.
+				 */
+				session->stop_capture();
+				refresh_after_repeat_stop(session.get());
+				break;
+			}
 			start_capture_on(session,
 				last_focused_session_->main_bar()->capture_mode_);
 			break;
@@ -4291,7 +4382,11 @@ void MainWindow::update_session_roles()
 		 */
 		DeviceManager *const manager = device_manager_.load();
 		const shared_ptr<devices::Device> device = session->device();
-		if (manager && device && !session->using_file_device()) {
+		if (manager && device && !session->using_file_device() &&
+				session->save_path().isEmpty()) {
+			/* A page that was saved to a file keeps the name of that
+			 * file until a new capture lets go of it - the save path
+			 * is cleared when that capture starts. */
 			const QString name = QString::fromStdString(
 				device->display_name(*manager));
 			if (!name.isEmpty() && (name != session->name()))
@@ -4451,9 +4546,19 @@ void MainWindow::update_session_tabs()
 
 		/* What the tab carries on its right; the name gets the rest. */
 		const bool want_copy = session && session->data_held();
-		/* A page writing firmware cannot go: its worker would be left with
-		 * no page to finish on, and the upgrade would never end. */
-		const bool want_close = session && session != default_session_ &&
+		/*
+		 * A page writing firmware cannot go: its worker would be left with
+		 * no page to finish on, and the upgrade would never end. The
+		 * capture page has no close button either - the window keeps it to
+		 * capture with - until its capture was saved to a file. From then
+		 * on the page stands for that file, as a page opened from one
+		 * does, and the X closes it; a fresh capture page takes its place.
+		 * The save path is cleared when the next capture starts, and the
+		 * button goes with it.
+		 */
+		const bool saved_to_file = session && !session->save_path().isEmpty();
+		const bool want_close = session &&
+			(session != default_session_ || saved_to_file) &&
 			!(session->main_bar() && session->main_bar()->is_device_upgrading());
 		const int name_width =
 			max_width - (want_copy ? 14 : 0) - (want_close ? 14 : 0);
@@ -4587,6 +4692,8 @@ void MainWindow::update_session_tabs()
 				buttons->close()->setToolTip(tr("Close Session"));
 		}
 	}
+
+	pv::platform::update_session_strip(&session_selector_);
 }
 
 void MainWindow::on_open_file_requested(QString file_name)
@@ -5000,6 +5107,9 @@ void MainWindow::finish_tab_rename(bool apply)
 
 void MainWindow::on_show_decoder_selector(Session *session)
 {
+	/* A signal raised while the window is still being built is not a request. */
+	if (!pv::platform::panels_ready())
+		return;
 #ifdef ENABLE_DECODE
 	// Close dock widget if it's already showing and return
 	for (auto& entry : sub_windows_) {

@@ -124,14 +124,25 @@ void DeviceToolButton::set_device_list_name(QString &device_list_name)
 	set_label(device_list_name);
 }
 
+void DeviceToolButton::set_compact(bool compact)
+{
+	if (compact_ == compact)
+		return;
+
+	compact_ = compact;
+	set_label(full_label_);
+	update_minimum_width();
+}
+
 void DeviceToolButton::update_minimum_width()
 {
 	/* Label width plus the menu indicator. The label itself is already
 	 * capped by set_label(), so the button can never grow arbitrarily
 	 * wide. Fixed policy keeps the layout from squeezing it either. */
 	const QFontMetrics fm(font());
-	const int width = fm.boundingRect(text()).width() +
-		fm.averageCharWidth() * 2 + 24;   /* 24: menu indicator */
+	const int width = compact_
+		? iconSize().width() + 24          /* icon plus the menu indicator */
+		: fm.boundingRect(text()).width() + fm.averageCharWidth() * 2 + 24;
 
 	setMinimumWidth(width);
 	setMaximumWidth(width);
@@ -143,7 +154,7 @@ void DeviceToolButton::set_label(const QString &label)
 	full_label_ = label;
 
 	const QFontMetrics fm(font());
-	const int max_text_width = fm.averageCharWidth() * 16;
+	const int max_text_width = compact_ ? 0 : fm.averageCharWidth() * 16;
 	const QString shown = fm.elidedText(label, Qt::ElideMiddle, max_text_width);
 
 	QToolButton::setText(shown);

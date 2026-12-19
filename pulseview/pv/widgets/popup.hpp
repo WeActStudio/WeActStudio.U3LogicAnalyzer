@@ -70,6 +70,11 @@ public:
 
 	void set_position(const QPoint point, Position pos);
 
+	/* A panel put inside a dialog is drawn where the layout puts it: it
+	 * is not a bubble hanging off a point of the window, and it does not
+	 * move itself to one. */
+	void set_embedded(bool embedded);
+
 	bool eventFilter(QObject *obj, QEvent *event);
 
 	virtual void show();
@@ -107,6 +112,7 @@ Q_SIGNALS:
 private:
 	QPoint point_;
 	Position pos_;
+	bool embedded_;
 };
 
 } // namespace widgets

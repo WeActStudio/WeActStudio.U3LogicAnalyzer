@@ -55,6 +55,15 @@ public:
 
 	void run();
 
+Q_SIGNALS:
+	/*
+	 * The file is on disk - a content:// document included - and the save
+	 * was not cancelled. Who asked for it takes the name and the place of
+	 * the file over then; a save that failed or was cancelled leaves the
+	 * page as it was.
+	 */
+	void saved();
+
 private:
 	void show_error();
 
@@ -65,6 +74,18 @@ private Q_SLOTS:
 	void on_cancel();
 
 private:
+	/* What the save dialog handed over, and where the session is actually
+	 * written. The two differ only for a content:// document. */
+	QString target_name_;
+	QString local_name_;
+	QString error_text_;
+	/* The save is over: the progress signals still queued behind the last
+	 * one must not start a second commit or a second error box. */
+	bool finished_ = false;
+	/* The user cancelled the save or closed the dialog: what the writer
+	 * left behind is not carried over to the document. */
+	bool cancelled_ = false;
+
 	pv::StoreSession session_;
 	atomic<bool> showing_error_;
 };

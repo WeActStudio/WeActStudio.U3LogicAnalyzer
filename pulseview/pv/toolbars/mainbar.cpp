@@ -38,17 +38,25 @@
 
 #include <QAction>
 #include <QDebug>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHelpEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPixmap>
+#include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
+#include <QStyle>
 #include <QTimer>
+#include <QElapsedTimer>
+
 #include <QToolTip>
 #include <QString>
 #include "mainbar.hpp"
+
 #include <thread>
 #include <boost/algorithm/string/join.hpp>
 #include <QDateTime>
@@ -63,6 +71,7 @@
 #include <pv/devices/inputfile.hpp>
 #include <pv/devices/sessionfile.hpp>
 #include <pv/dialogs/agent_prompts.hpp>
+#include <pv/platform_hooks.hpp>
 #include <pv/dialogs/connect.hpp>
 #include <pv/dialogs/inputoutputoptions.hpp>
 #include <pv/dialogs/storeprogress.hpp>
@@ -84,7 +93,6 @@
 #ifdef ENABLE_DECODE
 #include <pv/data/decodesignal.hpp>
 #include <QtGlobal>
-#include <QScreen>
 
 #endif
 
@@ -129,6 +137,13 @@ QString mask_html(const QString &title, const QString &hint)
 		"<br/><br/>%2</div>").arg(title, hint);
 }
 
+/* How long the cover for a filter rebuild stays up at the least.
+ *
+ * The rebuild itself is quick on a small capture, and a cover that goes up
+ * and comes down inside one frame reads as a flicker rather than as work
+ * having been done. */
+const int FilterMaskMinVisibleMs = 300;
+
 } // namespace
 
 namespace pv
@@ -148,6 +163,61 @@ namespace pv
 	/* How long the mask stays up after the last block went out: the board is
 	 * resetting, and a mask that waits for word of it may wait for good. */
 	const int UpgradeMaskGraceMs = 3000;
+
+	/*
+	 * What a page of settings asks to be drawn at.
+	 *
+	 * Read off the page's own layout rather than off the hints of the widgets
+	 * inside it. A row of eight channels is as wide as the row plus the
+	 * margins of the groups around it, and a form's minimum is only what it
+	 * can be squeezed into - neither is what the page wants. The layout that
+	 * holds all of it knows the number.
+	 */
+	QSize page_size_needed(const QWidget *page)
+	{
+		if (!page)
+			return QSize();
+
+		QSize needed;
+		if (QLayout *layout = page->layout())
+			needed = layout->sizeHint();
+
+		/* A page that is hidden - the one held for a board that left the
+		 * bar - has a layout with nothing to report; its minimum is the
+		 * last thing that still says how big it is. The floor the page was
+		 * given when it was built is part of that: asking for less is
+		 * asking to be clamped, and a page clamped while the area around it
+		 * was sized from the smaller number is a page with a bar beside it
+		 * that nobody wanted. */
+		needed = needed.expandedTo(page->minimumSizeHint());
+		needed = needed.expandedTo(page->minimumSize());
+
+		return needed;
+	}
+
+	/*
+	 * How much of the screen a page may have.
+	 *
+	 * Never the whole of it: a dialog placed in the middle leaves the bars
+	 * and the gesture areas of the window visible around it, and a page the
+	 * size of the screen is a page with no way back out of it.
+	 */
+	QSize page_size_allowed(const QWidget *window)
+	{
+		QSize allowed(0, 0);
+
+		QScreen *screen = window ? window->screen() : nullptr;
+		if (!screen)
+			screen = QApplication::primaryScreen();
+
+		if (screen) {
+			const QRect area = screen->availableGeometry();
+			allowed = QSize(area.width() * 92 / 100,
+				area.height() * 75 / 100);
+		}
+
+		return allowed;
+	}
 
 	/* Whether this page is on a board the upgrade tool can talk to at all.
 	 * An FX2 running the sigrok firmware is not one of them. */
@@ -672,6 +742,11 @@ namespace pv
 			action_shortcuts_ = menu_help_view_->addAction(QString());
 			action_use_guide_ = menu_help_view_->addAction(QString());
 			action_agent_prompts_ = menu_help_view_->addAction(QString());
+#ifdef Q_OS_ANDROID
+			/* The prompts are written to be pasted into a chat window on a
+			 * desktop; a phone has no such window beside the capture. */
+			action_agent_prompts_->setVisible(false);
+#endif
 			action_update_ = menu_help_view_->addAction(QString());
 			menu_help_view_->addSeparator();
 			action_version_info_ = menu_help_view_->addAction(QString());
@@ -863,6 +938,8 @@ namespace pv
 			retranslate_ui();
 			update_device_status_icon();
 			update_upgrade_action();
+
+			apply_platform_layout();
 		}
 
 		void MainBar::retranslate_ui()
@@ -1222,6 +1299,8 @@ namespace pv
 			}
 
 			filter_percent_ = percent;
+			filter_shown_.start();
+			filter_token_++;
 
 			/* Not an offline mask: nothing is wrong with the page, and the
 			 * channel dialog this came from has to stay open. */
@@ -1239,6 +1318,31 @@ namespace pv
 		{
 			if (mask_kind_ != MaskKind::Filter)
 				return;
+
+			/*
+			 * A capture of a few thousand samples is rebuilt before the cover
+			 * has been on screen for a frame, and taken down at once it is a
+			 * flash nobody reads. It stays up for a moment after the work is
+			 * done instead - long enough to be seen, short enough not to be in
+			 * the way.
+			 */
+			const int shown = int(filter_shown_.elapsed());
+			if (shown < FilterMaskMinVisibleMs) {
+				/* The timer must see the value this call put there: taken
+				 * before the step it never matches, and the cover stayed up
+				 * for good. */
+				const int token = ++filter_token_;
+
+				QTimer::singleShot(FilterMaskMinVisibleMs - shown, this,
+					[this, token]() {
+						if (token != filter_token_ ||
+							mask_kind_ != MaskKind::Filter)
+							return;
+
+						clear_filter_rebuild();
+					});
+				return;
+			}
 
 			mask_kind_ = MaskKind::None;
 			filter_percent_ = -1;
@@ -1417,6 +1521,13 @@ namespace pv
 			DeviceManager *manager = session_.device_manager_ptr();
 			if (!manager)
 				return;
+
+			/*
+			 * A board that is plugged in but whose USB permission was
+			 * denied is left out of every scan silently. A manual refresh
+			 * is the user asking about it again: put the prompt back up.
+			 */
+			pv::platform::request_usb_permissions();
 
 			/*
 			 * Only the drivers that are not in use are scanned again. A change
@@ -3155,7 +3266,9 @@ namespace pv
 			session_.stop_capture();
 
 			QSettings settings;
-			const QString dir = settings.value(SettingSaveDirectory).toString();
+			QString dir = settings.value(SettingSaveDirectory).toString();
+			if (pv::platform::is_content_uri(dir))
+				dir.clear();
 
 			pair<uint64_t, uint64_t> sample_range;
 
@@ -3221,8 +3334,17 @@ namespace pv
 			if (file_name.isEmpty())
 				return;
 
-			const QString abs_path = QFileInfo(file_name).absolutePath();
-			settings.setValue(SettingSaveDirectory, abs_path);
+			/*
+			 * The phone's file dialog hands over a content:// document
+			 * rather than a path. There is no directory of it to remember,
+			 * and the export goes to a local stand-in that StoreProgress
+			 * copies over the document when it is done.
+			 */
+			const bool content = pv::platform::is_content_uri(file_name);
+			if (!content) {
+				const QString abs_path = QFileInfo(file_name).absolutePath();
+				settings.setValue(SettingSaveDirectory, abs_path);
+			}
 
 			// Show the options dialog
 			map<string, Glib::VariantBase> options;
@@ -3236,19 +3358,33 @@ namespace pv
 				options = dlg.options();
 			}
 
-			if (!selection_only)
-			{
-				if (format == session_.device_manager().context()->output_formats()["srzip"])
-				{
-					session_.set_save_path(QFileInfo(file_name).absolutePath());
-					session_.set_name(QFileInfo(file_name).fileName());
-				}
-				else
-					session_.set_save_path("");
-			}
+			/*
+			 * A page becomes "the file" only once the write has gone
+			 * through: the name the tab shows and the place Save writes to
+			 * next are taken over on success. A save that fails or is
+			 * cancelled leaves the page as it was.
+			 */
+			const bool session_file = !selection_only &&
+				format == session_.device_manager().context()->output_formats()["srzip"];
 
 			StoreProgress *dlg = new StoreProgress(file_name, format, options,
 												   sample_range, session_, this);
+
+			if (session_file) {
+				connect(dlg, &StoreProgress::saved, this,
+					[this, file_name, content]() {
+						/* A document is the file itself; a plain path keeps
+						 * its directory and its name in two pieces. */
+						session_.set_save_path(content ? file_name
+							: QFileInfo(file_name).absolutePath());
+						session_.set_name(QFileInfo(file_name).fileName());
+					});
+			} else if (!selection_only) {
+				/* Exporting to another format leaves no session file for
+				 * Save to write to again. */
+				session_.set_save_path("");
+			}
+
 			dlg->run();
 		}
 
@@ -3257,7 +3393,9 @@ namespace pv
 			assert(format);
 
 			QSettings settings;
-			const QString dir = settings.value(SettingOpenDirectory).toString();
+			QString dir = settings.value(SettingOpenDirectory).toString();
+			if (pv::platform::is_content_uri(dir))
+				dir.clear();
 
 			// Construct the filter
 			const vector<string> exts = format->extensions();
@@ -3290,8 +3428,10 @@ namespace pv
 
 			session_.load_file(file_name, "", format, options);
 			set_vendorName(file_name);
-			const QString abs_path = QFileInfo(file_name).absolutePath();
-			settings.setValue(SettingOpenDirectory, abs_path);
+			if (!pv::platform::is_content_uri(file_name)) {
+				const QString abs_path = QFileInfo(file_name).absolutePath();
+				settings.setValue(SettingOpenDirectory, abs_path);
+			}
 		}
 
 		void MainBar::on_device_selected()
@@ -3855,7 +3995,16 @@ namespace pv
 
 		void MainBar::on_capture_state_changed(int state)
 		{
-			set_capture_state(session_.is_repeat_acquisition_? pv::Session::Running : (pv::Session::capture_state)state);
+			/*
+			 * Between the frames of a repeat the session already reports
+			 * Stopped while the run is still armed; the flag keeps the
+			 * controls locked for that gap. Everything else follows the
+			 * state the session reports.
+			 */
+			const bool repeat_waiting = session_.is_repeat_acquisition_ &&
+				state == pv::Session::Stopped;
+			set_capture_state(repeat_waiting ?
+				pv::Session::Running : (pv::Session::capture_state)state);
 		}
 
 		void MainBar::on_sample_count_changed()
@@ -4202,7 +4351,9 @@ namespace pv
 		void MainBar::on_actionOpen_triggered()
 		{
 			QSettings settings;
-			const QString dir = settings.value(SettingOpenDirectory).toString();
+			QString dir = settings.value(SettingOpenDirectory).toString();
+			if (pv::platform::is_content_uri(dir))
+				dir.clear();
 
 			// Show the dialog
 			const QString file_name = QFileDialog::getOpenFileName(
@@ -4211,8 +4362,12 @@ namespace pv
 
 			if (!file_name.isEmpty())
 			{
-				const QString abs_path = QFileInfo(file_name).absolutePath();
-				settings.setValue(SettingOpenDirectory, abs_path);
+				/* A document from the phone's dialog is no directory to
+				 * remember; load_file makes the local copy it needs. */
+				if (!pv::platform::is_content_uri(file_name)) {
+					const QString abs_path = QFileInfo(file_name).absolutePath();
+					settings.setValue(SettingOpenDirectory, abs_path);
+				}
 
 				/*
 				 * A file opened while a trace is up is a second trace, not a
@@ -4230,6 +4385,15 @@ namespace pv
 			if (session_.save_path().isEmpty())
 			{
 				on_actionSaveAs_triggered();
+				return;
+			}
+
+			if (pv::platform::is_content_uri(session_.save_path()))
+			{
+				/* The document a save dialog handed over is the file
+				 * itself: there is no directory to join a name onto. */
+				export_file(session_.device_manager().context()->output_formats()["srzip"],
+							false, session_.save_path());
 				return;
 			}
 
@@ -4387,13 +4551,119 @@ namespace pv
 
 			dialog->setWindowFlags(dialog->windowFlags() & ~Qt::WindowContextHelpButtonHint);
 
-			const QSize popup_size = channels_->sizeHint();
-			if (!popup_size.isEmpty())
-				dialog->setFixedSize(popup_size);
-
+			/*
+			 * The dialog is put together the way the other dialogs here are:
+			 * a root layout with the style's own margins, the page on an
+			 * area that scrolls, and a button box of its own. Two things
+			 * follow from that and both are what was wrong before.
+			 *
+			 * The button. A dialog that brings no button of its own is
+			 * given one by the platform, and that one is placed from
+			 * numbers written in the platform file; a dialog that brings
+			 * its own box is placed by the style, like every other dialog
+			 * on the screen. The Close here is of the second kind, so it
+			 * lines up with the Close of the rest.
+			 *
+			 * The width. The page is given the width its own layout asks
+			 * for, and no more, and it is not resized from the outside.
+			 * Handed a wider viewport the page has to spread the difference
+			 * over its rows, and a row of eight channels is spread as a
+			 * band of nothing beside the last one - which reads as a channel
+			 * having been cut off, and is what the empty column was.
+			 */
 			QVBoxLayout *layout = new QVBoxLayout(dialog);
-			layout->setContentsMargins(0, 0, 0, 0);
-			layout->addWidget(channels_);
+
+			auto *scroll = new QScrollArea(dialog);
+			scroll->setFrameShape(QFrame::NoFrame);
+			/*
+			 * The page fills the area it is put in.
+			 *
+			 * Left at its own size instead, the page keeps the width it
+			 * asked for and the area keeps the width it was given; the two
+			 * are never quite the same, and the difference is left bare at
+			 * the side the page does not reach - a strip of the window
+			 * behind it, running the height of the dialog, a shade off the
+			 * page beside it and with the group's own rules stopping short
+			 * of it. Filling the area means there is no difference to show.
+			 *
+			 * Filling is safe for the row now. What made a stretched page
+			 * look like a missing channel was the grid spreading the spare
+			 * width across its columns; the row is centred instead, so it
+			 * keeps its own width and the spare becomes an equal margin at
+			 * either end - a margin rather than a channel that is not there.
+			 */
+			scroll->setWidgetResizable(true);
+			scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+			scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+			/*
+			 * In the dialog the panel is a part of it rather than a bubble
+			 * of its own. A popup carries window flags and moves itself to
+			 * the point it hangs off, which inside another window puts it
+			 * on top of whatever the dialog drew there; as a child widget
+			 * it stays where the layout puts it.
+			 */
+			channels_->setWindowFlags(Qt::Widget);
+			channels_->set_embedded(true);
+
+			/*
+			 * What the page asks for is read off its own layout: a row of
+			 * eight channels is as wide as the row plus the margins of the
+			 * groups around it, and a form's minimum is only what it can be
+			 * squeezed into. The layout that holds all of it knows the
+			 * number; the hints of the single widgets do not.
+			 *
+			 * That number is the floor for the area, not the size of the
+			 * page: the page is made to fill whatever the area ends up
+			 * being. Asking for less than the row needs would clip it;
+			 * asking for the exact width instead would leave the area and
+			 * the page to disagree about the last few pixels.
+			 */
+			const QSize needed = page_size_needed(channels_);
+			const QSize room = page_size_allowed(this);
+
+			const int page_width = needed.width() > 0
+				? qMin(needed.width(), room.width()) : 0;
+			const int page_height = needed.height() > 0
+				? qMin(needed.height(), room.height()) : 0;
+
+			const bool scrolls = needed.height() > page_height;
+
+			if (page_width > 0 && page_height > 0) {
+				scroll->setMinimumSize(
+					page_width + (scrolls ? scroll->style()->pixelMetric(
+						QStyle::PM_ScrollBarExtent, nullptr, scroll) : 0),
+					page_height);
+			}
+
+			scroll->setWidget(channels_);
+
+			/*
+			 * The area paints itself in the base colour, and a dialog is not
+			 * drawn in that colour: on the dark theme the two are a shade
+			 * apart, and a page that fills the area is then a panel a shade
+			 * off the frame around it. The page fills itself in the colour
+			 * of the window it is in, and it fills all of the area it is
+			 * stretched to, so the area's own colour is never seen.
+			 *
+			 * The colour cannot be handed to either of them from here. This
+			 * tool bar carries a style sheet and its children are inside
+			 * that sheet's scope: a palette set here is put back by the
+			 * style as the dialog is shown, which is why the page kept the
+			 * colour it was built with. Popup::paintEvent reads the colour
+			 * off the window instead, at paint time, and that is the one
+			 * the page is finally drawn in.
+			 */
+			layout->addWidget(scroll, 1);
+
+			QDialogButtonBox *buttons =
+				new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+			/* Qt's own label comes from the Qt translations, which this
+			 * package does not ship; the l10n files of the application do. */
+			buttons->button(QDialogButtonBox::Close)->setText(tr("Close"));
+			connect(buttons, &QDialogButtonBox::rejected, dialog,
+				&QDialog::reject);
+			layout->addWidget(buttons);
+
 			connect(dialog, &QDialog::finished, this, [this]() {
 				if (channels_) {
 					channels_->setParent(this);
@@ -4411,7 +4681,6 @@ namespace pv
 					update_device_config_widgets();
 				});
 			});
-			dialog->setLayout(layout);
 
 			channels_->parent_dialog_ = dialog;
 
@@ -4429,7 +4698,45 @@ namespace pv
 			 * came up with that corner at the centre of the main window
 			 * instead of with the dialog around it.
 			 */
-			QTimer::singleShot(0, dialog, [dialog, mainWin]() {
+			QTimer::singleShot(0, dialog, [dialog, mainWin, scroll, this]() {
+				/*
+				 * The page is measured once more here, and this time in the
+				 * font it is read in.
+				 *
+				 * The page was built before the dialog was, and the dialog
+				 * is given its font as it is polished - after the page was
+				 * measured. A page measured in the old font is a page whose
+				 * rows want more room than it left them: the difference is
+				 * the band of nothing down the right side, which reads as
+				 * the last channel having been cut off.
+				 */
+				const QSize asked = page_size_needed(channels_);
+				const QSize room = page_size_allowed(dialog);
+
+				const int page_width = asked.width() > 0
+					? qMin(asked.width(), room.width()) : 0;
+				const int page_height = asked.height() > 0
+					? qMin(asked.height(), room.height()) : 0;
+
+				if (page_width > 0 && page_height > 0 && channels_) {
+					/*
+					 * The floor, not the size. The page is stretched to
+					 * whatever the area is; the number here only stops the
+					 * area from being narrower than the rows it has to hold.
+					 * Fixed to the measured width instead, the area and the
+					 * page it holds are pinned to a width the dialog's own
+					 * margins know nothing about, and the difference shows
+					 * as a bare strip down the side.
+					 */
+					const int bar = asked.height() > page_height
+						? scroll->style()->pixelMetric(
+							QStyle::PM_ScrollBarExtent, nullptr, scroll) : 0;
+
+					scroll->setMinimumSize(page_width + bar, page_height);
+				}
+
+				dialog->adjustSize();
+
 				dialog->move(mainWin->geometry().center() - dialog->rect().center());
 			});
 
@@ -4745,6 +5052,12 @@ namespace pv
 			const bool chinese = settings.value(GlobalSettings::Key_General_Language).toString() == "zh_CN";
 			const QString name = chinese ? QStringLiteral("U3LogicAnalyzer-UsageGuide.zh_CN.pdf")
 										 : QStringLiteral("U3LogicAnalyzer-UsageGuide.pdf");
+
+			/* A phone has no directory beside the binary to put it in: the
+			 * guide travels inside the package and is opened from the copy
+			 * the platform unpacks for it. */
+			if (pv::platform::open_bundled_document(name))
+				return;
 
 			/* Where each package puts it: doc/ next to the binary on Windows and
 			 * on Linux, share/doc inside the AppImage, Resources in the macOS

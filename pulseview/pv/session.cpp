@@ -38,6 +38,7 @@
 #include "globalsettings.hpp"
 #include "logging.hpp"
 #include "mainwindow.hpp"
+#include "platform_hooks.hpp"
 
 #include <pv/dialogs/decoder_channel_dialog.hpp>
 #include "session.hpp"
@@ -189,6 +190,11 @@ Session::~Session()
 		delete group;
 	}
 	out_of_memory_ = false;
+
+	if (!content_copy_.isEmpty()) {
+		pv::platform::drop_local_file(content_copy_);
+		content_copy_.clear();
+	}
 }
 
 void Session::update_device_manager(DeviceManager *device_manager)
@@ -1492,40 +1498,69 @@ void Session::load_file(QString file_name, QString setup_file_name,
 	const QString errorMessage(
 		QString("Failed to load file %1").arg(file_name));
 
+	/*
+	 * Whatever copy the previous content:// document was read through is
+	 * done with: this load replaces the session's source, so the copy is
+	 * dropped here whether the new file is a document or a plain path.
+	 */
+	if (!content_copy_.isEmpty()) {
+		pv::platform::drop_local_file(content_copy_);
+		content_copy_.clear();
+	}
+
+	/*
+	 * A document the phone's file dialog handed over is a content:// URI;
+	 * the libraries open a path. The content is copied out to a local file
+	 * first, and everything below reads that copy. A plain path is its own
+	 * copy and goes through unchanged.
+	 */
+	const bool content = pv::platform::is_content_uri(file_name);
+	QString local_file = pv::platform::local_copy_for_reading(file_name);
+	/* True only for a copy made out of a content URI; a plain path is its
+	 * own file and is never handed back. */
+	const bool local_copy = content && !local_file.isEmpty();
+	if (local_file.isEmpty())
+		local_file = file_name;
+
 	// In the absence of a caller's format spec, try to auto detect.
 	// Assume "sigrok session file" upon lookup miss.
 	if (!format)
-		format = device_manager_.load()->context()->input_format_match(file_name.toStdString());
+		format = device_manager_.load()->context()->input_format_match(local_file.toStdString());
 	try {
 		if (format)
 			set_device(shared_ptr<devices::Device>(
 				new devices::InputFile(
 					device_manager_.load()->context(),
-					file_name.toStdString(),
+					local_file.toStdString(),
 					format, options)));
 		else
 			set_device(shared_ptr<devices::Device>(
 				new devices::SessionFile(
 					device_manager_.load()->context(),
-					file_name.toStdString())));
+					local_file.toStdString())));
 	} catch (Error& e) {
 		MainWindow::show_session_error(tr("Failed to load %1").arg(file_name),
 			e.what(), main_bar_.get());
 		set_default_device();
 		main_bar_->update_device_list();
+		if (local_copy)
+			pv::platform::drop_local_file(local_file);
 		return;
 	}
 
 	// Use the input file with .pvs extension if no setup file was given
-	if (setup_file_name.isEmpty()) {
-		setup_file_name = file_name;
-		setup_file_name.truncate(setup_file_name.lastIndexOf('.'));
-		setup_file_name.append(".pvs");
-	}
+	// (a content:// document has no name beside it to look for one under)
+	if (!content) {
+		if (setup_file_name.isEmpty()) {
+			setup_file_name = file_name;
+			setup_file_name.truncate(setup_file_name.lastIndexOf('.'));
+			setup_file_name.append(".pvs");
+		}
 
-	if (QFileInfo::exists(setup_file_name) && QFileInfo(setup_file_name).isReadable()) {
-		QSettings settings_storage(setup_file_name, QSettings::IniFormat);
-		restore_setup(settings_storage);
+		if (QFileInfo::exists(setup_file_name) && QFileInfo(setup_file_name).isReadable()) {
+			QSettings settings_storage(setup_file_name, QSettings::IniFormat);
+			restore_setup(settings_storage);
+		}
 	}
 
 	main_bar_->update_device_list();
@@ -1536,9 +1571,21 @@ void Session::load_file(QString file_name, QString setup_file_name,
 
 	// Only set save path if we loaded an srzip file
 	if (dynamic_pointer_cast<devices::SessionFile>(device_))
-		set_save_path(QFileInfo(file_name).absolutePath());
+		set_save_path(content ? file_name
+			: QFileInfo(file_name).absolutePath());
 
+	/* The session is called after the capture, not after the suffix of the
+	 * file it came from. */
 	set_name(QFileInfo(file_name).fileName());
+
+	/*
+	 * The copy the content URI came through serves the session to its end:
+	 * a session file is opened again when the capture is run again, and an
+	 * input format re-reads its file on every replay. It is dropped when
+	 * the session is destroyed, or when another file takes its place.
+	 */
+	if (local_copy)
+		content_copy_ = local_file;
 }
 
 Session::capture_state Session::get_capture_state() const
@@ -1607,6 +1654,25 @@ void Session::start_capture(function<void (const QString)> error_handler)
 		 */
 		segment_sample_count_.clear();
 		highest_segment_id_ = -1;
+
+		/*
+		 * The data a saved file holds has just been thrown away and the
+		 * next capture is about to take its place: the page is no longer
+		 * that file. Forget where it was saved, so Save asks for a name
+		 * again instead of writing the new capture over the old file, and
+		 * give the tab the board's name back that it carried before the
+		 * save. A file page is left alone: its save path is the file it
+		 * was loaded from, which a reload does not change.
+		 */
+		if (!using_file_device() && !save_path_.isEmpty()) {
+			save_path_.clear();
+			if (device_) {
+				const QString board = QString::fromStdString(
+					device_->display_name(device_manager()));
+				if (!board.isEmpty())
+					set_name(board);
+			}
+		}
 	}
 
 	is_first_trigger_ = true;
@@ -2022,8 +2088,9 @@ MetadataObjManager* Session::metadata_obj_manager()
 
 void Session::set_capture_state(capture_state state)
 {
-	if (state == capture_state_)
+	if (state == capture_state_) {
 		return;
+	}
 
 	if (state == Running)
 		acq_time_.restart();
@@ -2357,15 +2424,20 @@ void Session::sample_thread_proc(function<void (const QString)> error_handler)
 
 void Session::on_notify_acq_done()
 {
+	/*
+	 * Decide before the join: the next run is only wanted while the flag
+	 * still holds. A Stop pressed while this event was queued has cleared
+	 * it, and starting anyway - or joining a sampling thread that a new run
+	 * has already replaced - is what left the button stuck on Stop.
+	 */
+	if (!is_repeat_acquisition_ || link_stop_reported_)
+		return;
+
 	if (sampling_thread_.joinable())
 		sampling_thread_.join();
 
-	/*
-	 * The thread is joined above in any case so that a later start_capture()
-	 * can assign to it. A capture the driver had to stop because of the link
-	 * is not started again, it would only fail the same way.
-	 */
-	if (link_stop_reported_)
+	/* The flag can be cleared again while the join above waits. */
+	if (!is_repeat_acquisition_ || link_stop_reported_)
 		return;
 
 	start_capture([&](QString message) {

@@ -197,6 +197,9 @@ private:
 	void retranslate_ui();
 	void setup_ui();
 	void update_acq_button(Session *session);
+	/* Puts the toolbar button and the controls back after a stop that was
+	 * pressed between the frames of a repeat. */
+	void refresh_after_repeat_stop(Session *session);
 
 	void save_ui_settings();
 	void restore_ui_settings();

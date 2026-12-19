@@ -69,6 +69,10 @@ protected:
 	/* Called when the application language changed. */
 	void changeEvent(QEvent *event) override;
 
+	/* Called when the dialog was given another width to lay the pages out
+	 * at, which is when a folded row changes the height they need. */
+	void resizeEvent(QResizeEvent *event) override;
+
 	/* Called the first time the dialog is shown. */
 	void showEvent(QShowEvent *event) override;
 
@@ -116,6 +120,10 @@ private:
 	 * ever taking it above the height it has.
 	 */
 	void fit_height_to_pages();
+
+	/* Gives the page stack the height its current page needs at the width
+	 * it is drawn with. */
+	void update_page_height();
 
 	DeviceManager &device_manager_;
 	PageListWidget *page_list;

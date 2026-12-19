@@ -1344,7 +1344,11 @@ void DecodeSignal::mux_logic_samples(uint32_t segment_id, const int64_t start, c
 	}
 
 	// Perform the muxing of signal data into the output data
-	uint8_t* output = new uint8_t[(end - start) * output_segment->unit_size()];
+	const unsigned int out_unit_size = output_segment->unit_size();
+	std::vector<unsigned int> in_unit_size(segments.size());
+	for (size_t i = 0; i < segments.size(); i++)
+		in_unit_size[i] = segments[i]->unit_size();
+	uint8_t* output = new uint8_t[(end - start) * out_unit_size];
 	unsigned int signal_count = signal_data.size();
 
 	for (int64_t sample_cnt = 0; !logic_mux_interrupt_ && (sample_cnt < (end - start));
@@ -1353,12 +1357,12 @@ void DecodeSignal::mux_logic_samples(uint32_t segment_id, const int64_t start, c
 		int bitpos = 0;
 		uint8_t bytepos = 0;
 
-		const int out_sample_pos = sample_cnt * output_segment->unit_size();
-		for (unsigned int i = 0; i < output_segment->unit_size(); i++)
+		const int out_sample_pos = sample_cnt * out_unit_size;
+		for (unsigned int i = 0; i < out_unit_size; i++)
 			output[out_sample_pos + i] = 0;
 
 		for (unsigned int i = 0; i < signal_count; i++) {
-			const int in_sample_pos = sample_cnt * segments[i]->unit_size();
+			const int in_sample_pos = sample_cnt * in_unit_size[i];
 			const uint8_t in_sample = 1 &
 				((signal_data[i][in_sample_pos + signal_in_bytepos[i]]) >> (signal_in_bitpos[i]));
 
@@ -1449,9 +1453,36 @@ void DecodeSignal::logic_mux_proc()
 					const uint64_t start_sample = output_sample_count + processed_samples;
 					const uint64_t sample_count =
 						min(samples_to_process - processed_samples,	chunk_sample_count);
+					const uint64_t before = output_segment->get_sample_count();
 					auto ms_t0 = std::chrono::steady_clock::now();
 					mux_logic_samples(segment_id, start_sample, start_sample + sample_count);
 					auto ms_t1 = std::chrono::steady_clock::now();
+					/*
+					 * Retrying the same range would spin at full load: a
+					 * segment that refuses the payload (out of memory, or a
+					 * layout that does not take it) would leave the count
+					 * where it was and this loop would hand it the same
+					 * samples again and again.
+					 */
+					if (!logic_mux_interrupt_ &&
+						output_segment->get_sample_count() <= before) {
+						qWarning() << "Muxer stalled for" << name()
+							<< "segment" << segment_id
+							<< "at output sample" << before
+							<< "input" << input_sample_count
+							<< "channel_num" << output_segment->channel_num_
+							<< "unit_size" << output_segment->unit_size()
+							<< "temp" << output_segment->unit_size_temp
+							<< "requested" << sample_count;
+						logic_mux_interrupt_ = true;
+						break;
+					}
+					const double mux_ms = std::chrono::duration<double, std::milli>(ms_t1 - ms_t0).count();
+					if (mux_ms > 200.0)
+						qWarning() << "Muxer took" << mux_ms << "ms for" << sample_count
+							<< "samples of" << name() << "segment" << segment_id
+							<< "input" << input_sample_count
+							<< "output" << before;
 					mux_total_samples += sample_count;
 					processed_samples += sample_count;
 					// ...and process the newly muxed logic data
@@ -1479,6 +1510,9 @@ void DecodeSignal::logic_mux_proc()
 					logic_mux_data_->push_segment(output_segment);
 
 					output_segment->set_samplerate(get_input_samplerate(segment_id));
+					const uint16_t ch_num = get_input_channel_number(segment_id);
+					if (ch_num)
+						output_segment->set_channel_numner(ch_num);
 				} else {
 					// Wait for more input data if we're processing the currently last segment
 					{
@@ -2356,7 +2390,7 @@ void DecodeSignal::on_data_received()
 
 void DecodeSignal::on_input_segment_completed()
 {
-	if (!logic_mux_thread_.joinable())
+	if (logic_mux_thread_.joinable())
 		logic_mux_cond_.notify_one();
 }
 

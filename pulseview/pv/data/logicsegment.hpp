@@ -379,7 +379,7 @@ public:
 		EdgePair &result);
 
 	/**
-	 * Finds the span that any of the given channels actually changes in.
+	 * First and last sample of anything this channel does at all.
 	 *
 	 * A capture is usually much longer than its interesting part: the board
 	 * runs, then something happens, then it idles again. Fitting the view to
@@ -389,17 +389,12 @@ public:
 	 * walks blocks rather than samples. The answer is block-accurate, which is
 	 * all a fit needs since the caller puts a margin around it.
 	 *
-	 * The blocks that change are grouped into runs, with a gap of a few
-	 * blocks breaking a run, and the busiest run is the answer. Taking the
-	 * first and last block instead would let a single edge at the start of
-	 * the capture stretch the extents back over the whole of it.
-	 *
 	 * @param[in] sig_mask Bit per channel to look at.
-	 * @param[out] first First sample of the run that changes most.
-	 * @param[out] last One past the last sample of that run.
+	 * @param[out] first First sample that changes.
+	 * @param[out] last One past the last sample that changes.
 	 * @return False when nothing changes at all.
 	 */
-	bool get_change_extents(uint64_t sig_mask, uint64_t &first,
+	bool get_change_bounds(uint64_t sig_mask, uint64_t &first,
 		uint64_t &last) const;
 
 private:

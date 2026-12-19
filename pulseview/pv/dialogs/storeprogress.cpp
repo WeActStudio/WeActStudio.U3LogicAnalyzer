@@ -23,6 +23,7 @@
 #include <QMessageBox>
 
 #include "pv/session.hpp"
+#include "pv/platform_hooks.hpp"
 
 #include "storeprogress.hpp"
 
@@ -42,7 +43,11 @@ StoreProgress::StoreProgress(const QString &file_name,
 	const pair<uint64_t, uint64_t> sample_range,
 	const Session &session, QWidget *parent) :
 	QProgressDialog(tr("Saving..."), tr("Cancel"), 0, 0, parent),
-	session_(file_name.toStdString(), output_format, options, sample_range,
+	target_name_(file_name),
+	/* A content:// document cannot be opened by the libraries by name: the
+	 * export goes to a local stand-in that is copied over it at the end. */
+	local_name_(pv::platform::local_file_for_writing(file_name)),
+	session_(local_name_.toStdString(), output_format, options, sample_range,
 		session),
 	showing_error_(false)
 {
@@ -69,6 +74,11 @@ StoreProgress::StoreProgress(const QString &file_name,
 StoreProgress::~StoreProgress()
 {
 	session_.wait();
+
+	if (!local_name_.isEmpty()) {
+		pv::platform::drop_local_file(local_name_);
+		local_name_.clear();
+	}
 }
 
 void StoreProgress::run()
@@ -83,10 +93,13 @@ void StoreProgress::show_error()
 {
 	showing_error_ = true;
 
-	qDebug() << "Error trying to save:" << session_.error();
+	const QString error = session_.error().isEmpty()
+		? error_text_ : session_.error();
+
+	qDebug() << "Error trying to save:" << error;
 
 	QMessageBox msg(parentWidget());
-	msg.setText(tr("Failed to save session.") + "\n\n" + session_.error());
+	msg.setText(tr("Failed to save session.") + "\n\n" + error);
 	msg.setStandardButtons(QMessageBox::Ok);
 	msg.setIcon(QMessageBox::Warning);
 	msg.exec();
@@ -96,7 +109,13 @@ void StoreProgress::show_error()
 
 void StoreProgress::closeEvent(QCloseEvent*)
 {
+	cancelled_ = true;
 	session_.cancel();
+
+	if (!local_name_.isEmpty()) {
+		pv::platform::drop_local_file(local_name_);
+		local_name_.clear();
+	}
 
 	// Closing doesn't mean we're going to be destroyed because our parent
 	// still owns our handle. Make sure this stale instance doesn't hang around.
@@ -105,23 +124,53 @@ void StoreProgress::closeEvent(QCloseEvent*)
 
 void StoreProgress::on_progress_updated()
 {
+	if (finished_ || showing_error_)
+		return;
+
 	const pair<int, int> p = session_.progress();
 	assert(p.first <= p.second);
 
 	if (p.second) {
 		setValue(p.first);
 		setMaximum(p.second);
-	} else {
-		const QString err = session_.error();
-		if (err.isEmpty())
+		return;
+	}
+
+	/* The writer is done: the save succeeded, failed or was cancelled. */
+	if (cancelled_) {
+		/* Nothing is carried over to the document: for a content:// URI
+		 * the stand-in copy is dropped with the dialog, and a plain path
+		 * was the file the user asked to be written in the first place. */
+		finished_ = true;
+		close();
+		return;
+	}
+
+	if (session_.error().isEmpty()) {
+		/*
+		 * The export wrote to the local stand-in; the document the dialog
+		 * handed over is filled in now, and only then is the save done. A
+		 * plain path is already complete.
+		 */
+		if (!pv::platform::is_content_uri(target_name_)
+			|| pv::platform::finish_content_write(target_name_,
+				local_name_)) {
+			finished_ = true;
+			local_name_.clear();
+			Q_EMIT saved();
 			close();
-		else if (!showing_error_)
+		} else {
+			error_text_ = tr("Could not write to the selected file.");
 			show_error();
+		}
+	} else {
+		show_error();
 	}
 }
 
 void StoreProgress::on_cancel()
 {
+	cancelled_ = true;
 	session_.cancel();
 }
 

@@ -1271,7 +1271,7 @@ bool LogicSegment::find_nearest_edge_left(uint64_t origin_sample, int sig_index,
     return false;
 }
 
-bool LogicSegment::get_change_extents(uint64_t sig_mask, uint64_t &first,
+bool LogicSegment::get_change_bounds(uint64_t sig_mask, uint64_t &first,
 	uint64_t &last) const
 {
 	lock_guard<recursive_mutex> lock(mutex_);
@@ -1282,57 +1282,26 @@ bool LogicSegment::get_change_extents(uint64_t sig_mask, uint64_t &first,
 	if (!count || !mip_map_[0].data || !blocks)
 		return false;
 
-	/*
-	 * A run is a stretch of blocks that keep changing; a quarter of a
-	 * percent of quiet blocks in between is still the same burst. Anything
-	 * longer starts a new run, so one edge at the start of the capture no
-	 * longer drags the answer across the whole of it.
-	 */
-	const uint64_t gap_limit = max<uint64_t>(1, blocks / 400);
-
-	uint64_t best_lo = 0, best_hi = 0, best_hits = 0;
-	uint64_t run_lo = 0, run_last = 0, run_hits = 0, gap = 0;
-	bool in_run = false;
+	uint64_t lo = 0, hi = 0;
+	bool found = false;
 
 	for (uint64_t i = 0; i < blocks; i++) {
-		if (!(get_subsample(0, i) & sig_mask)) {
-			if (in_run && ++gap > gap_limit) {
-				if (run_hits > best_hits) {
-					best_hits = run_hits;
-					best_lo = run_lo;
-					best_hi = run_last;
-				}
-
-				in_run = false;
-				run_hits = 0;
-				gap = 0;
-			}
-
+		if (!(get_subsample(0, i) & sig_mask))
 			continue;
+
+		if (!found) {
+			lo = i;
+			found = true;
 		}
 
-		if (!in_run) {
-			in_run = true;
-			run_lo = i;
-			run_hits = 0;
-		}
-
-		gap = 0;
-		run_last = i;
-		run_hits++;
+		hi = i;
 	}
 
-	if (in_run && run_hits > best_hits) {
-		best_hits = run_hits;
-		best_lo = run_lo;
-		best_hi = run_last;
-	}
-
-	if (!best_hits)
+	if (!found)
 		return false;
 
-	first = best_lo * MipMapScaleFactor;
-	last = min((best_hi + 1) * MipMapScaleFactor, count);
+	first = lo * MipMapScaleFactor;
+	last = min((hi + 1) * MipMapScaleFactor, count);
 
 	return true;
 }

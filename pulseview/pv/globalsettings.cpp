@@ -43,6 +43,7 @@
 #include "globalsettings.hpp"
 #include "application.hpp"
 #include "fluentui3style.h"
+#include "platform_hooks.hpp"
 
 using std::map;
 using std::pair;
@@ -571,6 +572,10 @@ void GlobalSettings::apply_theme()
 		qApp->setStyle(base_style);
 
 	qApp->setPalette(dark ? make_dark_palette() : make_light_palette());
+
+	/* The style has just put its own font back; the platform sets the size
+	 * the pages are laid out for, once, at the end of the pass. */
+	pv::platform::apply_platform_font();
 
 	/*
 	 * The colors that belong to the scheme are moved along with it. The

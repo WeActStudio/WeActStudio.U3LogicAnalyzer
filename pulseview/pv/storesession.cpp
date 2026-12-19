@@ -319,7 +319,15 @@ void StoreSession::store_proc(vector< shared_ptr<data::SignalBase> > achannel_li
 	// Zeroing the progress variables indicates completion
 	units_stored_ = unit_count_ = 0;
 
-	store_successful();
+	/*
+	 * A write that was cancelled, or that failed somewhere along the way,
+	 * did not store the capture: the page must not be told that it did.
+	 * The progress signal still goes out, so the dialog learns that the
+	 * thread is done and can close itself.
+	 */
+	if (!interrupt_ && error_.isEmpty())
+		store_successful();
+
 	progress_updated();
 
 	output_.reset();

@@ -95,6 +95,13 @@ public:
 	void set_device_list_name(QString &device_list_name);
 
 	/**
+	 * Drops the label and leaves the icon alone. A bar standing up along the
+	 * left edge has no width for a board name, and the menu behind the button
+	 * still carries it.
+	 */
+	void set_compact(bool compact);
+
+	/**
 	 * Decides what the menu offers besides picking a device.
 	 * @param new_session_allowed show the "open in a new session" wheel;
 	 *        only the capture page that owns every device does that.
@@ -200,6 +207,7 @@ private:
 	shared_ptr<devices::Device> selected_device_;
 
 	QString full_label_;
+	bool compact_ = false;
 	vector< weak_ptr<devices::Device> > devices_;
 	QSet<QString> busy_devices_;
 	QString own_identity_;

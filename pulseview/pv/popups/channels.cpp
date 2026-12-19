@@ -135,6 +135,18 @@ Channels::Channels(Session &session, QString device_name, QWidget *parent) :
 
 	setLayout(&layout_);
 
+	/*
+	 * The values take the width the page is given.
+	 *
+	 * The style may answer the form-layout question with "as wide as the
+	 * hint", and then the row of channels keeps its own narrow width while
+	 * the dialog around it is as wide as the page asks for: what is left
+	 * over is a band of nothing down the right side, which reads as a piece
+	 * that was cut off rather than as a margin.
+	 */
+	layout_.setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+	layout_.setRowWrapPolicy(QFormLayout::DontWrapRows);
+
 	device_mode_ = determineDeviceMode();
 
 	init_ui();
@@ -810,6 +822,10 @@ void Channels::populate_group(shared_ptr<ChannelGroup> group,
 		if (!analog_props_box_) {
 			QFormLayout* form_layout = new QFormLayout();
 			grid = new QGridLayout();
+			/* The row of channels keeps the width its boxes need and sits
+			 * in the middle of the group: spread over a wide dialog, the
+			 * boxes would drift apart with a board that has only two. */
+			grid->setAlignment(Qt::AlignHCenter);
 			form_layout->addRow(grid);
 
 			analog_props_box_ = new QGroupBox(tr("Channels"), this);
@@ -871,6 +887,20 @@ void Channels::populate_group(shared_ptr<ChannelGroup> group,
 			row++;
 		}
 	}
+
+	/*
+	 * The row keeps the width its boxes add up to, and sits in the middle of
+	 * the group around it.
+	 *
+	 * Neither the boxes nor the columns between them are stretched. Given
+	 * more room than they need, a stretched column puts the difference
+	 * between two channels and a stretched box puts it inside one; either
+	 * way the last channel ends up with a channel's width of nothing beside
+	 * it, which reads as a channel having been cut off. Centred, the row is
+	 * as wide as its boxes and the room left over is the same on both sides
+	 * - a margin rather than a missing channel.
+	 */
+	grid->setAlignment(Qt::AlignHCenter);
 
 	form_layout->addRow(grid);
 

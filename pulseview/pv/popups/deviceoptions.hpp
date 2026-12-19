@@ -21,6 +21,7 @@
 #define PULSEVIEW_PV_POPUPS_DEVICEOPTIONS_HPP
 
 #include <QGroupBox>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 #include <pv/binding/device.hpp>
@@ -50,6 +51,8 @@ private:
 	shared_ptr<sigrok::Device> device_;
 
 	QVBoxLayout layout_;
+
+	QScrollArea *scroll_ = nullptr;
 
 	pv::binding::Device binding_;
 };

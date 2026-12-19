@@ -472,6 +472,10 @@ private:
 	bool device_open_failed_ = false;
 	QString default_name_, name_, save_path_;
 
+	/* The local copy a content:// document was read through, owned by this
+	 * session until it ends. Empty for every other source. */
+	QString content_copy_;
+
 	vector< shared_ptr<views::ViewBase> > views_;
 	shared_ptr<pv::views::ViewBase> main_view_;
 
