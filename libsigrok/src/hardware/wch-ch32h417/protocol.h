@@ -225,6 +225,29 @@ struct dev_context {
 	guint link_stop_reason;
 
 	/*
+	 * Bytes per second the device actually delivered during the last
+	 * capture (SR_CONF_LINK_RATE). Set when the driver stops the capture
+	 * because the device fell silent: against the rate that was asked for
+	 * it says whether the link carried the rate or the host could not
+	 * drain it.
+	 */
+	uint64_t link_rate;
+
+	/*
+	 * The last statistics window of the read loop, as the GUI shows it
+	 * beside the memory note (SR_CONF_LINK_STATS): the bytes per second
+	 * the device delivered and the bytes per second the configured rate
+	 * needs, then the time trigger matching and feeding the session took
+	 * per MB and the worst gap between two reads, in milliseconds.
+	 * Zero until the first window has passed.
+	 */
+	uint64_t stat_rate;
+	uint64_t stat_need;
+	double stat_trigger_ms;
+	double stat_feed_ms;
+	double stat_gap_ms;
+
+	/*
 	 * The key on the board. The device counts presses and the host keeps the
 	 * number it read last, so a press is never hidden by one that happened
 	 * before the previous answer was read. Whether the key may end a capture

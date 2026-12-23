@@ -190,16 +190,52 @@ static void ch375_unload_locked(void)
  * ============================================================================ */
 
 /*
+ * Load one of the CH375 DLLs, the copy that travels with the application
+ * first and the plain name second.
+ *
+ * The installer puts the DLL the driver was built against under
+ * <application>\driver\ch375\. Asking for the plain name would find an
+ * older copy in System32 on a machine that once had the WCH driver package
+ * installed, and an old DLL (or an old kernel driver behind it) stops
+ * answering on the command endpoint as soon as the buffered upload mode is
+ * switched on: every read comes back empty and the device looks dead.
+ */
+static HMODULE ch375_load_dll(const char *name)
+{
+    char exe_path[MAX_PATH];
+    char path[MAX_PATH];
+    DWORD n;
+
+    n = GetModuleFileNameA(NULL, exe_path, (DWORD)sizeof(exe_path));
+    if (n > 0 && n < (DWORD)sizeof(exe_path)) {
+        char *slash = strrchr(exe_path, '\\');
+
+        if (slash) {
+            size_t dir_len = (size_t)(slash - exe_path + 1);
+
+            snprintf(path, sizeof(path), "%.*sdriver\\ch375\\%s",
+                     (int)dir_len, exe_path, name);
+            if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {
+                HMODULE h = LoadLibraryA(path);
+                if (h != NULL)
+                    return h;
+            }
+        }
+    }
+    return LoadLibraryA(name);
+}
+
+/*
  * Load the DLL and populate the function pointer table.
  * The caller must hold ch375_dll.
  */
 static int ch375_load_locked(void)
 {
     /* Try to load CH375DLL64.DLL */
-    ch375_dll_handle = LoadLibraryA("CH375DLL64.DLL");
+    ch375_dll_handle = ch375_load_dll("CH375DLL64.DLL");
     if (ch375_dll_handle == NULL) {
         /* Try to load CH375DLL.DLL (32-bit build) */
-        ch375_dll_handle = LoadLibraryA("CH375DLL.DLL");
+        ch375_dll_handle = ch375_load_dll("CH375DLL.DLL");
         if (ch375_dll_handle == NULL) {
             sr_err("Failed to load CH375DLL64.DLL or CH375DLL.DLL");
             return SR_ERR;

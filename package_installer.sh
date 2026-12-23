@@ -214,6 +214,16 @@ Section "Install" SecMain
   ; pack the previous one into the new one. Exclude it.
   File /r /x "${SETUP_FILE}.exe" "${DIST_DIR}\*"
 
+  ; The CH375 driver package that travels with the application is the 3.5
+  ; release. A machine that once installed an older one (3.4) still has it
+  ; bound to the board, and with that driver the command endpoint stops
+  ; answering once buffered upload is enabled (the capture fails with an
+  ; empty response). pnputil picks the newer package and leaves a machine
+  ; that is already up to date alone. Not fatal: the uninstall still works
+  ; and a machine whose driver is managed by hand keeps what it has.
+  nsExec::ExecToLog 'pnputil /add-driver "$INSTDIR\driver\ch375\CH375WDM.INF" /install'
+  Pop $0
+
   CreateDirectory "$SMPROGRAMS\${PRODUCT_PUBLISHER} ${PRODUCT_NAME}"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_PUBLISHER} ${PRODUCT_NAME}\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}" "" "$INSTDIR\${PRODUCT_EXE}"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_PUBLISHER} ${PRODUCT_NAME}\Uninstall.lnk" "$INSTDIR\uninstall.exe"

@@ -57,6 +57,8 @@ static const uint32_t devopts[] = {
 	SR_CONF_HARDWARE_VERSION | SR_CONF_GET,
 	SR_CONF_USB_VERSION | SR_CONF_GET | SR_CONF_LIST,
 	SR_CONF_LINK_STOP_REASON | SR_CONF_GET | SR_CONF_LIST,
+	SR_CONF_LINK_RATE | SR_CONF_GET,
+	SR_CONF_LINK_STATS | SR_CONF_GET,
 	SR_CONF_KEY_START_STOP | SR_CONF_GET | SR_CONF_SET,
 	SR_CONF_KEY_PRESSED | SR_CONF_GET,
 	SR_CONF_LED_BRIGHTNESS | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
@@ -79,6 +81,8 @@ static const uint32_t devopts_b5[] = {
 	SR_CONF_HARDWARE_VERSION | SR_CONF_GET,
 	SR_CONF_USB_VERSION | SR_CONF_GET | SR_CONF_LIST,
 	SR_CONF_LINK_STOP_REASON | SR_CONF_GET | SR_CONF_LIST,
+	SR_CONF_LINK_RATE | SR_CONF_GET,
+	SR_CONF_LINK_STATS | SR_CONF_GET,
 	SR_CONF_KEY_START_STOP | SR_CONF_GET | SR_CONF_SET,
 	SR_CONF_KEY_PRESSED | SR_CONF_GET,
 	SR_CONF_LED_BRIGHTNESS | SR_CONF_GET | SR_CONF_SET | SR_CONF_LIST,
@@ -863,6 +867,44 @@ static int config_get(uint32_t key, GVariant **data,
 		/* See the LINK_STOP_* values in protocol.h. */
 		*data = g_variant_new_uint64((uint64_t)devc->link_stop_reason);
 		break;
+	case SR_CONF_LINK_RATE:
+	{
+		/* Bytes per second the device delivered; 0 without a count.
+		 * Written by the read thread when it stops; read under the lock. */
+		uint64_t rate;
+
+		g_mutex_lock(&devc->mutex);
+		rate = devc->link_rate;
+		g_mutex_unlock(&devc->mutex);
+		*data = g_variant_new_uint64(rate);
+		break;
+	}
+	case SR_CONF_LINK_STATS:
+	{
+		/* Numbers for the GUI to lay out: delivered and needed MB/s,
+		 * then ms per MB for trigger and for feed, then the worst gap
+		 * between reads in ms. Plain space separated, C locale.
+		 * Written by the read thread once per statistics window; taken
+		 * as one snapshot under the lock so the GUI never reads half of
+		 * one window and half of the next. */
+		double rate, need, trigger_ms, feed_ms, gap_ms;
+		gchar *text;
+
+		g_mutex_lock(&devc->mutex);
+		rate = (double)devc->stat_rate;
+		need = (double)devc->stat_need;
+		trigger_ms = devc->stat_trigger_ms;
+		feed_ms = devc->stat_feed_ms;
+		gap_ms = devc->stat_gap_ms;
+		g_mutex_unlock(&devc->mutex);
+
+		text = g_strdup_printf("%.1f %.1f %.2f %.2f %.2f",
+				rate / 1e6, need / 1e6,
+				trigger_ms, feed_ms, gap_ms);
+		*data = g_variant_new_string(text);
+		g_free(text);
+		break;
+	}
 	case SR_CONF_KEY_START_STOP:
 		/* A host uses this failing to know the option should not be offered.
 		 * The key came with firmware 2, so a 0.1 board offers no option even

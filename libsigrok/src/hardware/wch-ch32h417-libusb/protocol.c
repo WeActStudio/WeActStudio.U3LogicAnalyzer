@@ -22,6 +22,25 @@
 #include <inttypes.h>
 #include "protocol.h"
 #include <math.h>
+#include <libsigrok/host_feed_profile.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <mmsystem.h>
+#endif
+
+/*
+ * The read loop waits for the device with g_usleep(1000), which on Windows
+ * is Sleep(1). At the default timer resolution that sleep returns on the
+ * next tick and is regularly 7 to 14 ms; data_read_thread() raises the
+ * resolution for as long as it runs, see the call site there.
+ */
+#ifdef _WIN32
+#define read_thread_timer_begin() ((void)timeBeginPeriod(1))
+#define read_thread_timer_end()   ((void)timeEndPeriod(1))
+#else
+#define read_thread_timer_begin() ((void)0)
+#define read_thread_timer_end()   ((void)0)
+#endif
 
 /*
  * Logic analyzer sample rates - USB 3.0 (up to 200 MHz).
@@ -807,27 +826,23 @@ SR_PRIV int ch32h417_libusb_get_fw_version(const struct sr_dev_inst *sdi)
 }
 
 /*
- * Read the abort flag. Several threads write it, so it has to be read
- * while holding devc->mutex.
+ * The abort flag. Several threads write it: the GUI when the capture is
+ * stopped, the read thread when it ends on its own. It is also read from
+ * inside the trigger hand-over, where the read thread holds devc->mutex,
+ * and the GUI needs that same lock when it stops - with the flag under the
+ * lock neither could make progress. It is one word, so it is an atomic
+ * instead and may be read and written with or without the lock.
  */
 static gboolean acquisition_aborted(struct dev_context *devc)
 {
-	gboolean aborted;
-
-	g_mutex_lock(&devc->mutex);
-	aborted = devc->acq_aborted;
-	g_mutex_unlock(&devc->mutex);
-
-	return aborted;
+	return g_atomic_int_get(&devc->acq_aborted) != 0;
 }
 
-/* Set the abort flag while holding devc->mutex. */
+/* Set the abort flag; callable with or without devc->mutex held. */
 static void acquisition_set_aborted(struct dev_context *devc,
 									gboolean aborted)
 {
-	g_mutex_lock(&devc->mutex);
-	devc->acq_aborted = aborted;
-	g_mutex_unlock(&devc->mutex);
+	g_atomic_int_set(&devc->acq_aborted, aborted ? 1 : 0);
 }
 
 /*
@@ -949,6 +964,190 @@ static void adc_send_data_proc(struct sr_dev_inst *sdi,
 	g_free(float_data);
 }
 
+/*
+ * One debug line per statistics window: the rate the device actually
+ * delivered and the time each phase of the read loop took, per MB. A host
+ * too slow to drain the device and a link too slow to carry the rate both
+ * end the same way - "no data for 500 ms" - and the numbers are what tells
+ * them apart: the delivered rate says whether the bytes came at all, the
+ * breakdown says which phase spent the budget. Trigger matching is the usual
+ * one at 200 MHz: it walks every sample while the trigger is armed and has
+ * to keep up with 200 million of them a second.
+ *
+ * "feed" is the session send, and most of it happens in the host rather than
+ * here: sr_session_send() calls the host's datafeed callback on this thread
+ * and only returns once the host is done with the block. The bracketed
+ * figures are the host's own count of that time (copy into the segment,
+ * display filter, mip map, telling the views, data_received()); "other" is
+ * the rest of feed - the send path, the lock, the memory check. A feed that
+ * is all "other" points at the plumbing; one that is mostly "copy" or
+ * "notify" points at the GUI's per-block work.
+ */
+static void log_stream_stats(struct dev_context *devc, unsigned int unitsize,
+		int64_t window_us, uint64_t bytes, int64_t query_us,
+		int64_t read_us, int64_t trigger_us, int64_t feed_us,
+		int64_t idle_us, int64_t max_gap_us)
+{
+	const double secs = (double)window_us / 1e6;
+	const double need = (double)devc->cur_samplerate * (double)unitsize;
+	const double mb = (double)bytes / 1e6;
+	const double per_mb = mb > 0.0 ? 1.0 / mb : 0.0;
+	/*
+	 * Where the host spent the feed time. Counted inside the datafeed
+	 * callback, on this thread; taken (and zeroed) here so that every
+	 * window starts from zero.
+	 */
+	const gint64 copy_us = sr_host_feed_take(SR_HOST_FEED_COPY);
+	const gint64 filter_us = sr_host_feed_take(SR_HOST_FEED_FILTER);
+	const gint64 mipmap_us = sr_host_feed_take(SR_HOST_FEED_MIPMAP);
+	const gint64 notify_us = sr_host_feed_take(SR_HOST_FEED_NOTIFY);
+	const gint64 recv_us = sr_host_feed_take(SR_HOST_FEED_RECEIVED);
+	/*
+	 * What the host did not attribute: the send path itself, the lock,
+	 * the memory check. Clamped at zero, since the two sides read the
+	 * clock at slightly different moments.
+	 */
+	gint64 other_us = feed_us - copy_us - filter_us - mipmap_us -
+		notify_us - recv_us;
+	if (other_us < 0)
+		other_us = 0;
+
+	/*
+	 * What the GUI puts beside the memory note (SR_CONF_LINK_STATS).
+	 * config_get() snapshots these under devc->mutex, so take the whole
+	 * window under it too: the GUI never reads a mix of two windows.
+	 */
+	g_mutex_lock(&devc->mutex);
+	devc->stat_rate = secs > 0.0 ? (uint64_t)((double)bytes / secs) : 0;
+	devc->stat_need = (uint64_t)need;
+	devc->stat_trigger_ms = trigger_us / 1000.0 * per_mb;
+	devc->stat_feed_ms = feed_us / 1000.0 * per_mb;
+	devc->stat_gap_ms = max_gap_us / 1000.0;
+	g_mutex_unlock(&devc->mutex);
+
+	sr_dbg("Stream: %" G_GUINT64_FORMAT " bytes in %.3f s = %.1f MB/s"
+			" (need %.1f MB/s); per MB: query %.2f ms, read %.2f ms,"
+			" trigger %.2f ms, feed %.2f ms [copy %.2f, filter %.2f,"
+			" mipmap %.2f, notify %.2f, recv %.2f, other %.2f],"
+			" idle %.2f ms; worst gap between reads %.2f ms",
+			bytes, secs, secs > 0.0 ? (double)bytes / secs / 1e6 : 0.0,
+			need / 1e6,
+			query_us / 1000.0 * per_mb, read_us / 1000.0 * per_mb,
+			trigger_us / 1000.0 * per_mb, feed_us / 1000.0 * per_mb,
+			copy_us / 1000.0 * per_mb, filter_us / 1000.0 * per_mb,
+			mipmap_us / 1000.0 * per_mb, notify_us / 1000.0 * per_mb,
+			recv_us / 1000.0 * per_mb, other_us / 1000.0 * per_mb,
+			idle_us / 1000.0 * per_mb, max_gap_us / 1000.0);
+}
+
+/*
+ * One block of samples read from the device but not yet handed to the
+ * session: read while the host was busy with the pre-trigger window, to
+ * keep the device's own buffer from running full.
+ */
+struct deferred_block {
+	uint8_t *data;
+	size_t len;	/* bytes, a whole number of samples */
+};
+
+/*
+ * Read whatever the device has waiting into the deferred queue, without
+ * handing it to the session: the caller is in the middle of the pre-trigger
+ * window, which has to go out before it. Returns the bytes read.
+ */
+static uint64_t drain_device_into_queue(struct dev_context *devc,
+		unsigned long pipe_num, size_t unitsize, GQueue *deferred,
+		uint64_t max_bytes)
+{
+	uint64_t drained = 0;
+
+	/*
+	 * Reads at most max_bytes per call. A device that is still streaming
+	 * has a block ready again the moment one is taken, so "until the
+	 * device has nothing" is no bound at all at the rates this matters
+	 * for: the caller passes one flush slice, so what is read between
+	 * two slices - and the time this thread keeps devc->mutex - stays of
+	 * that order and the queue cannot grow without limit.
+	 */
+	while (drained < max_bytes) {
+		unsigned long transfer_count = 0, total_data_len = 0;
+		unsigned long length;
+		uint8_t *block;
+		struct deferred_block *entry;
+
+		/* A stop request ends the draining where it stands. */
+		if (acquisition_aborted(devc))
+			break;
+
+		if (!ch32h417_libusb_query_buf_upload_ex(devc->device_index, pipe_num,
+				&transfer_count, &total_data_len) ||
+				transfer_count == 0)
+			break;
+
+		block = g_try_malloc(devc->buffer_size);
+		if (!block)
+			break;
+
+		length = devc->buffer_size;
+		if (!ch32h417_libusb_read_endpoint(devc->device_index, pipe_num, block,
+				&length) || length == 0) {
+			g_free(block);
+			break;
+		}
+		if (length > (unsigned long)devc->buffer_size)
+			length = (unsigned long)devc->buffer_size;
+		length -= length % unitsize;
+		if (length == 0) {
+			g_free(block);
+			break;
+		}
+
+		if (devc->filter_active && devc->filter_output &&
+				devc->mode == MODE_LOGIC_ANALYZER) {
+			/*
+			 * The same filter pass the read loop runs on every block:
+			 * the session is handed filtered samples, and the filter's
+			 * state has to move on over these samples as much as over
+			 * the ones the loop reads itself.
+			 */
+			uint8_t *const filtered = g_try_malloc(devc->buffer_size);
+			uint64_t written;
+
+			if (!filtered) {
+				g_free(block);
+				break;
+			}
+			written = sr_logic_filter_transform(&devc->filter, block,
+				filtered, length / unitsize, (unsigned int)unitsize);
+			g_free(block);
+			if (written == 0) {
+				g_free(filtered);
+				continue;
+			}
+			block = filtered;
+			length = (unsigned long)(written * unitsize);
+		}
+
+		entry = g_new(struct deferred_block, 1);
+		entry->data = block;
+		entry->len = (size_t)length;
+		g_queue_push_tail(deferred, entry);
+		drained += length;
+	}
+
+	return drained;
+}
+
+static void deferred_queue_free(GQueue *deferred)
+{
+	struct deferred_block *entry;
+
+	while ((entry = g_queue_pop_head(deferred)) != NULL) {
+		g_free(entry->data);
+		g_free(entry);
+	}
+}
+
 /* Data read thread */
 static gpointer data_read_thread(gpointer arg)
 {
@@ -963,12 +1162,18 @@ static gpointer data_read_thread(gpointer arg)
 	uint64_t written;
 	size_t unitsize;
 	unsigned int num_samples;
-	int trigger_offset, pre_trigger_samples, cur_sample_count, processed_samples;
+	int trigger_offset, cur_sample_count, processed_samples;
+	uint64_t pre_trigger_samples = 0;
 	int64_t no_data_timeout_ms = 500; /* 500 ms without data counts as a timeout */
 	int link_dead = FALSE;
 	/* The query alone is refreshed by a board that is gone; the reads are
 	 * what tell whether anything really came. */
 	int64_t last_read_time = g_get_monotonic_time();
+	/*
+	 * Samples read from the device while the pre-trigger window was being
+	 * handed over after a trigger; passed on right after the window.
+	 */
+	GQueue deferred = G_QUEUE_INIT;
 
 	pipe_num = (devc->mode == MODE_LOGIC_ANALYZER) ? PIPE_LOGIC_DATA : PIPE_ADC_DATA;
 
@@ -989,23 +1194,74 @@ static gpointer data_read_thread(gpointer arg)
 		send_stop_command_once(sdi);
 		acquisition_set_aborted(devc, TRUE);
 		sr_dbg("data_read_thread EXIT (no buffer)");
+		deferred_queue_free(&deferred);
 		return NULL;
 	}
 
 	sr_dbg("Data read thread started, pipe=%lu, buffer_size=%zu",
 		   pipe_num, devc->buffer_size);
 	
+	/*
+	 * The wait between polls is g_usleep(1000), and on Windows that is
+	 * Sleep(1): at the default timer resolution it returns at the next
+	 * 15.6 ms tick. Measured at 200 MHz with 16 channels the loop is
+	 * faster than the link and always ends up waiting, so reads arrive in
+	 * bursts of four or five about a millisecond apart with sleeps of 7
+	 * to 14 ms in between - and during each of those the device keeps
+	 * streaming several MiB that nobody is taking. Raising the timer
+	 * resolution to 1 ms for the lifetime of this thread makes the sleep
+	 * really about a millisecond, so the loop keeps polling at the pace
+	 * the data arrives and the device's own buffer stays close to empty.
+	 * The setting is per process (Windows 10 2004 and later) and is undone
+	 * on every exit below.
+	 */
+	read_thread_timer_begin();
+
 	int64_t last_query_time = g_get_monotonic_time();
 	int64_t current_time = last_query_time;
 
-	unsigned int dbg_packets = 0;
+	/*
+	 * Where the time goes: a debug line once a second with the delivered
+	 * rate and the time each phase of the loop took, per MB. See
+	 * log_stream_stats().
+	 */
+	int64_t stat_start = last_query_time;
+	int64_t start_time = last_query_time;
+	uint64_t stat_bytes = 0, total_bytes = 0;
+	int64_t stat_query_us = 0, stat_read_us = 0, stat_trigger_us = 0;
+	int64_t stat_feed_us = 0, stat_idle_us = 0;
+	/*
+	 * The longest silence between two reads in the window. A host that
+	 * is too slow shows up as a low delivered rate, a host that is busy
+	 * elsewhere shows up here: an average over a second hides a 17 ms
+	 * pause that the device-side buffer cannot survive, the worst gap
+	 * does not.
+	 */
+	int64_t stat_max_gap_us = 0, stat_read_done = 0;
+	int64_t mark_us;
+	gboolean query_ok, read_ok;
+
 	while (!acquisition_aborted(devc)) {
 		processed_samples = 0;
 		current_time = g_get_monotonic_time();
 
+		if (current_time - stat_start >= G_USEC_PER_SEC) {
+			log_stream_stats(devc, unitsize, current_time - stat_start,
+					stat_bytes, stat_query_us, stat_read_us, stat_trigger_us,
+					stat_feed_us, stat_idle_us, stat_max_gap_us);
+			stat_start = current_time;
+			stat_bytes = 0;
+			stat_query_us = stat_read_us = stat_trigger_us = 0;
+			stat_feed_us = stat_idle_us = 0;
+			stat_max_gap_us = 0;
+		}
+
 		/* Poll for buffered data */
-		if (!ch32h417_libusb_query_buf_upload_ex(devc->device_index, pipe_num,
-									   &transfer_count, &total_data_len)) {
+		mark_us = g_get_monotonic_time();
+		query_ok = ch32h417_libusb_query_buf_upload_ex(devc->device_index, pipe_num,
+									   &transfer_count, &total_data_len);
+		stat_query_us += g_get_monotonic_time() - mark_us;
+		if (!query_ok) {
 			/*
 			 * A board that was pulled fails every call, which used to spin
 			 * here for good: it counts as no data like any other silence.
@@ -1016,7 +1272,9 @@ static gpointer data_read_thread(gpointer arg)
 			}
 			/* Query failed, wait briefly and retry */
 			sr_warn("Failed to query buffer upload, retrying in 1ms");
+			mark_us = g_get_monotonic_time();
 			g_usleep(1000);
+			stat_idle_us += g_get_monotonic_time() - mark_us;
 			continue;
 		}
 
@@ -1032,7 +1290,9 @@ static gpointer data_read_thread(gpointer arg)
 				link_dead = TRUE;
 				break;
 			}
+			mark_us = g_get_monotonic_time();
 			g_usleep(1000);
+			stat_idle_us += g_get_monotonic_time() - mark_us;
 			continue;
 		}
 
@@ -1041,7 +1301,10 @@ static gpointer data_read_thread(gpointer arg)
 
 		/* Read the data */
 		length = devc->buffer_size;
-		if (!ch32h417_libusb_read_endpoint(devc->device_index, pipe_num, buffer, &length)) {
+		mark_us = g_get_monotonic_time();
+		read_ok = ch32h417_libusb_read_endpoint(devc->device_index, pipe_num, buffer, &length);
+		stat_read_us += g_get_monotonic_time() - mark_us;
+		if (!read_ok) {
 			/*
 			 * A pulled board keeps answering the query with a stale count and
 			 * then fails every read; that is why this path needs the timeout.
@@ -1051,22 +1314,27 @@ static gpointer data_read_thread(gpointer arg)
 				break;
 			}
 			sr_warn("Failed to read data from pipe %lu", pipe_num);
+			mark_us = g_get_monotonic_time();
 			g_usleep(1000);
+			stat_idle_us += g_get_monotonic_time() - mark_us;
 			continue;
 		}
 
 		if (length == 0) {
+			mark_us = g_get_monotonic_time();
 			g_usleep(1000);
+			stat_idle_us += g_get_monotonic_time() - mark_us;
 			continue;
 		}
 
 		last_read_time = current_time;
 
-		/* A line per read is far too expensive at SuperSpeed rates. */
-		if (++dbg_packets >= 256) {
-			dbg_packets = 0;
-			sr_dbg("Read %lu bytes from pipe %lu", length, pipe_num);
-		}
+		/*
+		 * The per-read line is kept for chasing the pacing (log level
+		 * SPEW); the once-a-second "Stream:" line is what the normal
+		 * debug level shows.
+		 */
+		sr_spew("Read %lu bytes from pipe %lu", length, pipe_num);
 
 		/*
 		 * The read reports how much arrived, and nothing guarantees it fits
@@ -1088,6 +1356,14 @@ static gpointer data_read_thread(gpointer arg)
 		length -= length % unitsize;
 
 		cur_sample_count = length / unitsize;
+
+		stat_bytes += length;
+		total_bytes += length;
+
+		mark_us = g_get_monotonic_time();
+		if (stat_read_done != 0 && mark_us - stat_read_done > stat_max_gap_us)
+			stat_max_gap_us = mark_us - stat_read_done;
+		stat_read_done = mark_us;
 
 		/*
 		 * When filtered samples are what the session asked for, the whole
@@ -1115,8 +1391,15 @@ static gpointer data_read_thread(gpointer arg)
 					break;
 				}
 			}
+			mark_us = g_get_monotonic_time();
 			written = sr_logic_filter_transform(&devc->filter, buffer,
 				filter_buf, cur_sample_count, (unsigned int)unitsize);
+			/*
+			 * Counted with the trigger: the trigger is judged on this
+			 * filtered stream, and this is the same filter the other
+			 * mode runs inside soft_trigger_logic_check().
+			 */
+			stat_trigger_us += g_get_monotonic_time() - mark_us;
 			work = filter_buf;
 			cur_sample_count = (int)written;
 			length = (unsigned long)(written * unitsize);
@@ -1141,17 +1424,84 @@ static gpointer data_read_thread(gpointer arg)
 				if (devc->limit_samples && devc->sent_samples + num_samples > devc->limit_samples)
 					num_samples = devc->limit_samples - devc->sent_samples;
 
+				mark_us = g_get_monotonic_time();
 				devc->send_data_proc(sdi, work + processed_samples * unitsize,
 					num_samples * unitsize, unitsize);
+				stat_feed_us += g_get_monotonic_time() - mark_us;
 				devc->sent_samples += num_samples;
 				processed_samples += num_samples;
 			}
 		} else {
+			mark_us = g_get_monotonic_time();
 			trigger_offset = soft_trigger_logic_check(devc->stl,
 				work + processed_samples * unitsize,
 				length - processed_samples * unitsize,
 				&pre_trigger_samples);
+			stat_trigger_us += g_get_monotonic_time() - mark_us;
 			if (trigger_offset > -1) {
+				/*
+				 * Hand the pre-trigger window over in slices, and poll the
+				 * device between them.
+				 *
+				 * Handing the whole window over in one go kept this thread
+				 * from reading for as long as the host took to store it -
+				 * 0.7 s and more with a display filter on. The device
+				 * buffers 16 blocks only (two UHSIF lines, 8 x 16 KiB =
+				 * 256 KiB: 1.3 ms at 200 MB/s, 0.66 ms at 400 MB/s) and
+				 * stops sampling without a word once they are full,
+				 * which lost the rest of the capture. What is read in
+				 * between is kept and passed on right after the window.
+				 */
+				const gsize flush_slice = (gsize)8 * 1024 * 1024;
+				guint64 flushed_samples = 0, drained_bytes, drained_total = 0;
+				guint64 fed_since_drain = 0;
+				struct deferred_block *entry;
+
+				while (soft_trigger_logic_pre_trigger_pending(devc->stl) > 0) {
+					soft_trigger_logic_send_pre_trigger(devc->stl,
+						flush_slice, &flushed_samples);
+					if (acquisition_aborted(devc))
+						break;
+					drained_bytes = drain_device_into_queue(devc,
+						pipe_num, unitsize, &deferred, (uint64_t)flush_slice);
+					stat_bytes += drained_bytes;
+					total_bytes += drained_bytes;
+					drained_total += drained_bytes;
+				}
+				pre_trigger_samples = flushed_samples;
+
+				/*
+				 * The reads above were reads too: let the worst-gap figure
+				 * measure from here on.
+				 */
+				stat_read_done = g_get_monotonic_time();
+				sr_dbg("trigger flush: %llu samples in slices, "
+					"%llu bytes read from the device in between",
+					(unsigned long long)flushed_samples,
+					(unsigned long long)drained_total);
+
+				/*
+				 * Stopped by the host while the window was going out: the rest
+				 * of this block and what was read in between are dropped, and
+				 * the read loop ends on its next look at the abort flag. The
+				 * mutex is held here, so it is let go.
+				 */
+				if (acquisition_aborted(devc)) {
+					deferred_queue_free(&deferred);
+					g_mutex_unlock(&devc->mutex);
+					break;
+				}
+
+				/* The trigger packet goes out after the window. */
+				std_session_send_df_trigger(sdi);
+
+				/*
+				 * The flush took a while and nothing was read during it:
+				 * the no-data clock starts again from now.
+				 */
+				last_query_time = g_get_monotonic_time();
+				last_read_time = last_query_time;
+
 				std_session_send_df_frame_begin(sdi);
 				devc->frame_open = TRUE;
 				devc->sent_samples += pre_trigger_samples;
@@ -1160,12 +1510,76 @@ static gpointer data_read_thread(gpointer arg)
 						devc->sent_samples + num_samples > devc->limit_samples)
 					num_samples = devc->limit_samples - devc->sent_samples;
 
+				mark_us = g_get_monotonic_time();
 				devc->send_data_proc(sdi, work
 						+ processed_samples * unitsize
 						+ trigger_offset * unitsize,
 						num_samples * unitsize, unitsize);
+				stat_feed_us += g_get_monotonic_time() - mark_us;
 				devc->sent_samples += num_samples;
 				processed_samples += trigger_offset + num_samples;
+
+				sr_dbg("trigger hit: cur_sample_count %d, trigger_offset %d, "
+					"pre_trigger_samples %llu, sent_samples %llu, "
+					"limit_samples %llu, num_samples %u",
+					cur_sample_count, trigger_offset,
+					(unsigned long long)pre_trigger_samples,
+					(unsigned long long)devc->sent_samples,
+					(unsigned long long)devc->limit_samples, num_samples);
+
+				/*
+				 * What was read while the window went out is older than
+				 * anything read next: pass it on now, as far as the sample
+				 * limit allows. A stop request ends it where it stands;
+				 * what is still queued is freed below.
+				 */
+				while (!acquisition_aborted(devc) &&
+					(entry = g_queue_pop_head(&deferred)) != NULL) {
+					uint64_t n = entry->len / unitsize;
+
+					if (devc->limit_samples) {
+						const uint64_t left =
+							devc->sent_samples < devc->limit_samples
+							? devc->limit_samples - devc->sent_samples : 0;
+						if (n > left)
+							n = left;
+					}
+					if (n == 0) {
+						/* The sample limit is reached. */
+						g_free(entry->data);
+						g_free(entry);
+						break;
+					}
+					devc->send_data_proc(sdi, entry->data,
+						(size_t)n * unitsize, unitsize);
+					devc->sent_samples += n;
+					fed_since_drain += entry->len;
+					g_free(entry->data);
+					g_free(entry);
+
+					/*
+					 * Reading went on while the window was handed over,
+					 * and it has to go on while this backlog goes out
+					 * too: fill the queue up again every slice's worth.
+					 */
+					if (fed_since_drain >= flush_slice) {
+						fed_since_drain = 0;
+						drained_bytes = drain_device_into_queue(devc,
+							pipe_num, unitsize, &deferred, (uint64_t)flush_slice);
+						stat_bytes += drained_bytes;
+						total_bytes += drained_bytes;
+					}
+				}
+				deferred_queue_free(&deferred);
+
+				/*
+				 * Handing the backlog over is not reading either, and it can
+				 * take a while: the no-data clock starts again only now. Left
+				 * where it was set, after the window, a long backlog made the
+				 * next empty query look like a link that had gone silent.
+				 */
+				last_query_time = g_get_monotonic_time();
+				last_read_time = last_query_time;
 
 				devc->trigger_fired = TRUE;
 			}
@@ -1203,7 +1617,9 @@ static gpointer data_read_thread(gpointer arg)
 			acquisition_set_aborted(devc, TRUE);
 			g_free(buffer);
 			g_free(filter_buf);
+			read_thread_timer_end();
 			sr_dbg("data_read_thread EXIT (frame limit)");
+			deferred_queue_free(&deferred);
 			return NULL;
 		}
 
@@ -1228,14 +1644,33 @@ static gpointer data_read_thread(gpointer arg)
 			devc->link_stop_reason = LINK_STOP_NO_DATA;
 
 		send_stop_command_once(sdi);
-		sr_info("No data for %" PRId64 " ms, %s", no_data_timeout_ms,
-				devc->link_stop_reason == LINK_STOP_NONE ?
-					"stopped by the key" : "device may have stopped");
+		{
+			const double secs = (g_get_monotonic_time() - start_time) / 1e6;
+			const double need = (double)devc->cur_samplerate * (double)unitsize;
+
+			sr_info("No data for %" PRId64 " ms, %s (delivered %" G_GUINT64_FORMAT
+					" bytes in %.2f s = %.1f MB/s, need %.1f MB/s)",
+					no_data_timeout_ms,
+					devc->link_stop_reason == LINK_STOP_NONE ?
+						"stopped by the key" : "device may have stopped",
+					total_bytes, secs,
+					secs > 0.0 ? (double)total_bytes / secs / 1e6 : 0.0,
+					need / 1e6);
+			/* What the GUI shows beside the configured rate. */
+			g_mutex_lock(&devc->mutex);
+			devc->link_rate = secs > 0.0 ?
+				(uint64_t)((double)total_bytes / secs) : 0;
+			devc->stat_rate = devc->link_rate;
+			devc->stat_need = (uint64_t)need;
+			g_mutex_unlock(&devc->mutex);
+		}
 		g_free(buffer);
 		g_free(filter_buf);
 		/* Flag the thread as exiting; the timer callback handles the stop */
 		acquisition_set_aborted(devc, TRUE);
+		read_thread_timer_end();
 		sr_dbg("data_read_thread EXIT (dead link)");
+		deferred_queue_free(&deferred);
 		return NULL;
 	}
 
@@ -1243,6 +1678,8 @@ static gpointer data_read_thread(gpointer arg)
 	g_free(filter_buf);
 	sr_dbg("Data read thread exiting");
 
+	deferred_queue_free(&deferred);
+	read_thread_timer_end();
 	return NULL;
 }
 
@@ -1382,6 +1819,13 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 	devc->sent_samples = 0;
 	acquisition_set_aborted(devc, FALSE);
 	devc->link_stop_reason = LINK_STOP_NONE;
+	devc->link_rate = 0;
+	/* The statistics of the capture before are no part of this one. */
+	devc->stat_rate = 0;
+	devc->stat_need = 0;
+	devc->stat_trigger_ms = 0.0;
+	devc->stat_feed_ms = 0.0;
+	devc->stat_gap_ms = 0.0;
 	devc->num_frames = 0;
 	devc->frame_open = FALSE;
 	devc->acq_started = FALSE;
@@ -1532,11 +1976,12 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 	/* Configure the trigger */
 	if ((trigger = sr_session_trigger_get(sdi->session)))
 	{
-		int pre_trigger_samples = 0;
+		uint64_t pre_trigger_samples = 0;
 		size_t unitsize;
 
 		if (devc->limit_samples > 0)
-			pre_trigger_samples = (devc->capture_ratio * devc->limit_samples) / 100;
+			pre_trigger_samples = ((uint64_t)devc->capture_ratio
+				* devc->limit_samples) / 100;
 
 		/*
 		 * The width of a sample on the wire follows the channel count that
@@ -1551,18 +1996,21 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 			((devc->adc_width == ADC_WIDTH_10BIT) ? 2 : 1);
 
 		/*
-		 * Wait for the pre-trigger window to fill before matching. An edge
-		 * trigger fires on the first edge otherwise, and a capture that
-		 * starts on an active signal ends up with no pre-trigger data at
-		 * all - the trigger mark lands at the very left of the view.
+		 * Matching starts with the first sample: a trigger that comes before
+		 * the pre-trigger window is full is still honoured. The window then
+		 * holds what has been collected up to the mark - less than asked
+		 * for, which is all a trigger that early can have - and the capture
+		 * goes on to the sample limit from there.
 		 */
 		devc->stl = soft_trigger_logic_new(sdi, trigger, pre_trigger_samples,
-			(int)unitsize, TRUE);
+			(int)unitsize, FALSE);
 		if (!devc->stl)
 		{
 			stop_upload_ring(devc, pipe_num);
 			return SR_ERR_MALLOC;
 		}
+		/* The read loop hands the window over itself, in slices. */
+		soft_trigger_logic_set_deferred_send(devc->stl, TRUE);
 		/*
 		 * The trigger has to judge the filtered signal, but the samples
 		 * it hands to the session stay raw: when filter_output asks for

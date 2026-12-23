@@ -21,7 +21,8 @@ pkg_check_modules(LIBZIP libzip>=0.10)
 
 # Windows-specific libs
 if(WIN32 OR MINGW)
-    set(PLATFORM_LIBS ws2_32 setupapi ole32)
+    # winmm: timeBeginPeriod() for the read loop's 1 ms poll (see protocol.c).
+    set(PLATFORM_LIBS ws2_32 setupapi ole32 winmm)
 elseif(APPLE)
     # libSystem already provides pthread and dlopen; -lpthread/-ldl do not exist.
     set(PLATFORM_LIBS)
