@@ -1003,6 +1003,9 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 
 	case SR_DF_FRAME_END:
 		g_debug("cli: Received SR_DF_FRAME_END.");
+		/* The next frame counts from zero even if its driver does not
+		 * send a FRAME_BEGIN of its own in between. */
+		rcvd_samples_frame = 0;
 		if (do_props) {
 			props->frame_count++;
 			break;
