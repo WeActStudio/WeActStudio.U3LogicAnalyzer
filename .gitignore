@@ -23,3 +23,5 @@ CMakeCache.txt
 # androiddeployqt copies the apk to the path given to --apk; a call that
 # passed a flag there dropped one of these in the repository root
 /--debug
+
+promo/

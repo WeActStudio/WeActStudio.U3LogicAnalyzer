@@ -70,7 +70,13 @@ if [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]] || [[ -n "$MSYSTEM" 
     if ! command -v git >/dev/null 2>&1; then
         echo "  (git not found: version build number falls back to 0, set PV_GIT to change that)"
     fi
-    QT_PREFIX="/mingw64/qt${QT_MAJOR}-static"
+    # MSYS2's qt6-static package is still on 6.11; the 6.12.1 static Qt is
+    # the one built locally (doc/building.md, "Static Qt for Windows"). Use
+    # it when it is there, and let PV_QT_PREFIX name another one.
+    if [ -z "${PV_QT_PREFIX:-}" ] && [ -d "/mingw64/qt${QT_MAJOR}-static-6.12.1" ]; then
+        PV_QT_PREFIX="/mingw64/qt${QT_MAJOR}-static-6.12.1"
+    fi
+    QT_PREFIX="${PV_QT_PREFIX:-/mingw64/qt${QT_MAJOR}-static}"
     QT_CMAKE_EXTRA="$QT_CMAKE_EXTRA -DCMAKE_PREFIX_PATH=$QT_PREFIX"
 elif [[ "$OSTYPE" == "darwin"* ]]; then
     IS_MACOS=1
