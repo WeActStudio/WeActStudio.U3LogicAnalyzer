@@ -53,6 +53,9 @@ public:
 	template<typename T>
 	T read_config(const sigrok::ConfigKey *key, const T default_value = 0);
 
+	/* A string config key; empty when the device has none to give. */
+	string read_config_str(const sigrok::ConfigKey *key);
+
 	/**
 	 * Builds the full name. It only contains all the fields.
 	 */

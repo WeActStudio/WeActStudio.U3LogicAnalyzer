@@ -442,10 +442,13 @@ Q_SIGNALS:
 	/*
 	 * Emitted when the driver stopped a capture because the link could not
 	 * deliver the configured sample rate, or because the device stopped
-	 * sending data early. reason is one of the LinkStopReason values. Sent
-	 * from the datafeed thread, so it is delivered through the event queue.
+	 * sending data early. reason is one of the LinkStopReason values,
+	 * delivered is the rate in bytes per second the driver counted (0 when
+	 * it keeps none). Sent from the datafeed thread, so it is delivered
+	 * through the event queue.
 	 */
-	void sample_rate_too_low(qulonglong configured, qulonglong reason);
+	void sample_rate_too_low(qulonglong configured, qulonglong reason,
+			qulonglong delivered);
 	
 	void get_repeat_acquisition(bool& is_repeat_acquisition);
 	void notify_acq_done();

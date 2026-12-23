@@ -200,15 +200,8 @@ bool DecodeSignal::toggle_decoder_visibility(int index)
 	return state;
 }
 
-void DecodeSignal::reset_decode(bool shutting_down)
+void DecodeSignal::stop_decode_threads()
 {
-	resume_decode();  // Make sure the decode thread isn't blocked by pausing
-
-	if (stack_config_changed_ || shutting_down)
-		stop_srd_session();
-	else
-		terminate_srd_session();
-
 	if (decode_thread_.joinable()) {
 		decode_interrupt_ = true;
 		decode_input_cond_.notify_one();
@@ -220,6 +213,18 @@ void DecodeSignal::reset_decode(bool shutting_down)
 		logic_mux_cond_.notify_one();
 		logic_mux_thread_.join();
 	}
+}
+
+void DecodeSignal::reset_decode(bool shutting_down)
+{
+	resume_decode();  // Make sure the decode thread isn't blocked by pausing
+
+	if (stack_config_changed_ || shutting_down)
+		stop_srd_session();
+	else
+		terminate_srd_session();
+
+	stop_decode_threads();
 
 	current_segment_id_ = 0;
 	segments_.clear();
@@ -238,19 +243,53 @@ void DecodeSignal::reset_decode(bool shutting_down)
 	decode_reset();
 }
 
-void DecodeSignal::begin_decode()
+void DecodeSignal::drop_unavailable_channels()
 {
-	if (decode_thread_.joinable()) {
-		decode_interrupt_ = true;
-		decode_input_cond_.notify_one();
-		decode_thread_.join();
+	/*
+	 * A channel mode change (16 -> 8 -> 4 -> 2) disables the signals the
+	 * narrower capture has no room for.  A decoder channel still bound to
+	 * one of them must not keep that binding: its bit index points past
+	 * the end of every sample of the new capture.
+	 *
+	 * The threads read the bindings while they run - the mux thread takes
+	 * ch.assigned_signal on every pass of get_working_sample_count() - so
+	 * clearing one under them is a data race: the reader can hold the
+	 * member while this thread writes null over it and end up calling
+	 * logic_data() on the null (SIGSEGV at address 0, seen when a capture
+	 * was decoding and the mode changed under it).  They are stopped for
+	 * the change and started again once it is made.
+	 */
+	const bool was_running = decode_thread_.joinable() || logic_mux_thread_.joinable();
+	if (was_running) {
+		resume_decode();
+		stop_decode_threads();
 	}
 
-	if (logic_mux_thread_.joinable()) {
-		logic_mux_interrupt_ = true;
-		logic_mux_cond_.notify_one();
-		logic_mux_thread_.join();
+	bool dropped = false;
+
+	for (decode::DecodeChannel& ch : channels_) {
+		if (ch.assigned_signal && !ch.assigned_signal->enabled()) {
+			qWarning() << "Decoder" << name() << ": channel" << ch.name
+				<< "is bound to" << ch.assigned_signal->name()
+				<< "which was disabled - unassigned";
+			ch.assigned_signal = nullptr;
+			dropped = true;
+		}
 	}
+
+	if (dropped) {
+		logic_mux_data_invalid_ = true;
+		commit_decoder_channels();
+		channels_updated();
+	}
+
+	if (was_running)
+		begin_decode();
+}
+
+void DecodeSignal::begin_decode()
+{
+	stop_decode_threads();
 
 	reset_decode();
 
@@ -261,17 +300,56 @@ void DecodeSignal::begin_decode()
 
 	assert(channels_.size() > 0);
 
+	/*
+	 * Make sure that all assigned channels still provide logic data (can
+	 * happen when a converted signal was assigned but the conversion
+	 * removed in the meanwhile) and that the bit they address is inside
+	 * the sample: the device exposes all 16 channels while an 8 (or 4/2)
+	 * channel capture stores one byte per sample, so a channel bound to
+	 * D8..D15 before the channel mode was lowered still points outside
+	 * every sample.  Such a channel is unassigned here rather than left
+	 * for the muxer to read past the end of the data.
+	 */
+	unsigned int input_unit_size = 0;
+	for (const decode::DecodeChannel& ch : channels_) {
+		const shared_ptr<Logic> logic_data =
+			ch.assigned_signal ? ch.assigned_signal->logic_data() : nullptr;
+		if (logic_data && !logic_data->logic_segments().empty()) {
+			input_unit_size = logic_data->logic_segments().front()->unit_size();
+			break;
+		}
+	}
+
+	bool dropped_channel = false;
+	for (decode::DecodeChannel& ch : channels_) {
+		if (!ch.assigned_signal)
+			continue;
+
+		const shared_ptr<Logic> logic_data = ch.assigned_signal->logic_data();
+		const bool unavailable = (!logic_data) ||
+			(!ch.assigned_signal->enabled()) ||
+			(input_unit_size &&
+				(unsigned int)ch.assigned_signal->logic_bit_index() >= input_unit_size * 8);
+
+		if (unavailable) {
+			qWarning() << "Decoder" << name() << ": channel" << ch.name
+				<< "is bound to" << ch.assigned_signal->name()
+				<< "which has no data in this capture - unassigned";
+			ch.assigned_signal = nullptr;
+			dropped_channel = true;
+		}
+	}
+
+	if (dropped_channel) {
+		logic_mux_data_invalid_ = true;
+		commit_decoder_channels();
+		channels_updated();
+	}
+
 	if (get_assigned_signal_count() == 0) {
 		set_error_message(tr("There are no channels assigned to this decoder"));
 		return;
 	}
-
-	// Make sure that all assigned channels still provide logic data
-	// (can happen when a converted signal was assigned but the
-	// conversion removed in the meanwhile)
-	for (decode::DecodeChannel& ch : channels_)
-		if (ch.assigned_signal && !(ch.assigned_signal->logic_data() != nullptr))
-			ch.assigned_signal = nullptr;
 
 	// Check that all decoders have the required channels
 	for (const shared_ptr<Decoder>& dec : stack_)
@@ -409,6 +487,12 @@ void DecodeSignal::assign_signal(const uint16_t channel_id, shared_ptr<const Sig
 {
 	// Disconnect all input signal notifications so we don't have duplicate connections
 	disconnect_input_notifiers();
+
+	// A running mux thread reads the binding that is about to change.
+	if (decode_thread_.joinable() || logic_mux_thread_.joinable()) {
+		resume_decode();
+		stop_decode_threads();
+	}
 
 	for (decode::DecodeChannel& ch : channels_)
 		if (ch.id == channel_id) {
@@ -1261,9 +1345,17 @@ bool channel_8_switch_4(uint8_t* pSource, uint64_t lBufferSize, uint8_t* pDest)
 	if (!pDest || !pSource)
 		return false;
 	uint64_t index = 0;
-	for (size_t i = 0; i < lBufferSize;) {
-		pDest[index] = pSource[i++];
-		pDest[index] = pDest[index] | (pSource[i++] << 4);
+	uint64_t i = 0;
+	/* Whole pairs only: reading a second byte that is not there used to run
+	 * one past the end of the source buffer when the sample count is odd. */
+	for (; i + 1 < lBufferSize; i += 2) {
+		pDest[index] = pSource[i];
+		pDest[index] = pDest[index] | (pSource[i + 1] << 4);
+		index++;
+	}
+	if (i < lBufferSize) {
+		/* Odd sample count: the last sample has no partner. */
+		pDest[index] = pSource[i];
 		index++;
 	}
 	return true;
@@ -1274,11 +1366,22 @@ bool channel_8_switch_2(uint8_t* pSource, uint64_t lBufferSize, uint8_t* pDest)
 	if (!pDest || !pSource)
 		return false;
 	uint64_t index = 0;
-	for (size_t i = 0; i < lBufferSize;) {
-		pDest[index] = pSource[i++];
-		pDest[index] = pDest[index] | (pSource[i++] << 2);
-		pDest[index] = pDest[index] | (pSource[i++] << 4);
-		pDest[index] = pDest[index] | (pSource[i++] << 6);
+	uint64_t i = 0;
+	/* Whole groups of four only, see channel_8_switch_4(). */
+	for (; i + 3 < lBufferSize; i += 4) {
+		pDest[index] = pSource[i];
+		pDest[index] = pDest[index] | (pSource[i + 1] << 2);
+		pDest[index] = pDest[index] | (pSource[i + 2] << 4);
+		pDest[index] = pDest[index] | (pSource[i + 3] << 6);
+		index++;
+	}
+	if (i < lBufferSize) {
+		uint8_t tail = pSource[i];
+		if (i + 1 < lBufferSize)
+			tail = tail | (pSource[i + 1] << 2);
+		if (i + 2 < lBufferSize)
+			tail = tail | (pSource[i + 2] << 4);
+		pDest[index] = tail;
 		index++;
 	}
 	return true;
@@ -1324,12 +1427,29 @@ void DecodeSignal::mux_logic_samples(uint32_t segment_id, const int64_t start, c
 			if (data == NULL) {
 				return;
 			}
-			segment->get_samples_filtered(start, end - start, data);
-			signal_data.push_back(data);
 
 			const int bitpos = ch.assigned_signal->logic_bit_index();
-			signal_in_bytepos.push_back(bitpos / 8);
-			signal_in_bitpos.push_back(bitpos % 8);
+			const unsigned int in_byte = (unsigned int)bitpos / 8;
+
+			if (in_byte >= unit_sz) {
+				/*
+				 * A sample of this segment holds only unit_sz * 8 bits
+				 * (8 channels are one byte per sample).  A channel above
+				 * that (D8..D15) has no data here: feed a constant 0
+				 * instead of reading past the end of every sample.  This
+				 * happens when a decoder channel was bound while the
+				 * device captured more channels and the channel count
+				 * was lowered afterwards.
+				 */
+				memset(data, 0, (size_t)(end - start) * unit_sz);
+				signal_in_bytepos.push_back(0);
+				signal_in_bitpos.push_back(0);
+			} else {
+				segment->get_samples_filtered(start, end - start, data);
+				signal_in_bytepos.push_back((uint8_t)in_byte);
+				signal_in_bitpos.push_back((uint8_t)(bitpos % 8));
+			}
+			signal_data.push_back(data);
 		}
 
 	shared_ptr<LogicSegment> output_segment;
@@ -1617,6 +1737,19 @@ void DecodeSignal::decode_data(
 				//fprintf(stderr, "  ch[%zu]: src_byte=%d src_bit=%d -> dst_bit=%d\n",
 					//ci, ch_map[ci].src_byte_off, ch_map[ci].src_bit_off, ch_map[ci].dst_bit_pos);
 			//}
+		}
+
+		/*
+		 * A bit outside the sample (D8..D15 on an 8 channel capture, one
+		 * byte per sample) must not be read: every sample would be read
+		 * one byte past its end.  Leave those channels out of the map;
+		 * their bit in dst_word stays 0 (constant 0 to the decoder).
+		 */
+		for (auto it = ch_map.begin(); it != ch_map.end(); ) {
+			if ((unsigned int)it->src_byte_off >= (unsigned int)src_unit_size)
+				it = ch_map.erase(it);
+			else
+				++it;
 		}
 
 		// Allocate source buffer for reading raw LogicSegment data

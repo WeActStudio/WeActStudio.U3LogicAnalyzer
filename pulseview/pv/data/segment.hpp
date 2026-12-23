@@ -116,6 +116,13 @@ protected:
 	void append_samples(void *data, uint64_t samples);
 	const uint8_t* get_raw_sample(uint64_t sample_num) const;
 	void get_raw_samples(uint64_t start, uint64_t count, uint8_t *dest) const;
+	/*
+	 * The contiguous raw bytes of up to `count` samples from `start`, and how
+	 * many samples the run holds. Only for the byte-per-sample layouts
+	 * (channel_num_ >= 8), where the store keeps the samples verbatim. The
+	 * caller has to hold the lock while it uses the pointer.
+	 */
+	const uint8_t* raw_run(uint64_t start, uint64_t count, uint64_t *avail) const;
 	ChunkType check_chunk_type(const uint8_t* chunk, uint64_t size) const;
 	bool compare_chunks(const uint8_t* chunk1, const uint8_t* chunk2, uint64_t size) const;
 	uint8_t* get_chunk_ptr_internal(uint64_t chunk_num) const;

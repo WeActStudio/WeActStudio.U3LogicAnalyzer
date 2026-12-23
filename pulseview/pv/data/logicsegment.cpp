@@ -34,7 +34,14 @@
 #include "logicsegment.hpp"
 
 #include <libsigrokcxx/libsigrokcxx.hpp>
+#include <libsigrok/host_feed_profile.h>
 #include <algorithm>
+
+#if (defined(__SSE2__) || defined(_M_X64) || \
+		(defined(_M_IX86_FP) && _M_IX86_FP >= 2))
+#define PV_MIPMAP_SSE2 1
+#include <emmintrin.h>
+#endif
 using std::max;
 using std::min;
 #define MB(n) ((n) * UINT64_C(1000000) * sizeof(char))
@@ -151,6 +158,28 @@ void LogicSegment::downsampleTmain(const T*&in, T &acc, T &prev)
 template <>
 void LogicSegment::downsampleTmain<uint8_t>(const uint8_t*&in, uint8_t &acc, uint8_t &prev)
 {
+#if defined(PV_MIPMAP_SSE2) && Q_BYTE_ORDER == Q_LITTLE_ENDIAN
+	/*
+	 * Sixteen 8-bit samples at once. What the scalar loop builds is the
+	 * OR of every (previous ^ sample) pair of the block, including the
+	 * pair with the last sample of the block before it; that is per-lane
+	 * work, so the vector unit does the whole block in one go and only a
+	 * horizontal OR is left to fold the lanes together.
+	 */
+	const __m128i v = _mm_loadu_si128((const __m128i *)in);
+	const __m128i p = _mm_or_si128(_mm_slli_si128(v, 1),
+			_mm_cvtsi32_si128((int)(prev & 0xff)));
+	__m128i x = _mm_xor_si128(v, p);
+
+	x = _mm_or_si128(x, _mm_srli_si128(x, 8));
+	x = _mm_or_si128(x, _mm_srli_si128(x, 4));
+	x = _mm_or_si128(x, _mm_srli_si128(x, 2));
+	x = _mm_or_si128(x, _mm_srli_si128(x, 1));
+
+	acc |= (uint8_t)_mm_cvtsi128_si32(x);
+	prev = (uint8_t)(_mm_extract_epi16(v, 7) >> 8);
+	in += MipMapScaleFactor;
+#else
 	// Handle 8 bit samples in 32 bit steps
 	uint32_t prev32 = prev | prev << 8 | prev << 16 | prev << 24;
 	uint32_t acc32 = acc;
@@ -173,31 +202,49 @@ void LogicSegment::downsampleTmain<uint8_t>(const uint8_t*&in, uint8_t &acc, uin
 	acc |= (acc32 >> 16) & 0xff;
 	acc |= (acc32 >> 24) & 0xff;
 	in = (const uint8_t*)in32;
+#endif
 }
 
 template <>
 void LogicSegment::downsampleTmain<uint16_t>(const uint16_t*&in, uint16_t &acc, uint16_t &prev)
 {
-	// Handle 16 bit samples in 32 bit steps
-	uint32_t prev32 = prev | prev << 16;
-	uint32_t acc32 = acc;
-	const uint32_t *in32 = (const uint32_t*)in;
-	for (uint64_t i = 0; i < MipMapScaleFactor; i += 2) {
-		uint32_t sample32 = *in32++;
-		acc32 |= prev32 ^ sample32;
-		prev32 = sample32;
-	}
-	// Reduce result back to uint16_t
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-	prev = (prev32 >> 16) & 0xffff; // MSB is last
-#elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-	prev = prev32 & 0xffff; // LSB is last
+#if defined(PV_MIPMAP_SSE2) && Q_BYTE_ORDER == Q_LITTLE_ENDIAN
+	/*
+	 * Sixteen 16-bit samples at once: two registers of eight lanes. The
+	 * register that supplies each lane's "previous sample" is the block
+	 * shifted by one lane, with the last lane of the block before (or
+	 * the caller's prev for the first lane) shifted in at the bottom.
+	 */
+	const __m128i v0 = _mm_loadu_si128((const __m128i *)in);
+	const __m128i v1 = _mm_loadu_si128((const __m128i *)(in + 8));
+	const __m128i p0 = _mm_or_si128(_mm_slli_si128(v0, 2),
+			_mm_cvtsi32_si128((int)(prev & 0xffff)));
+	const __m128i p1 = _mm_or_si128(_mm_slli_si128(v1, 2),
+			_mm_srli_si128(v0, 14));
+	__m128i x = _mm_or_si128(_mm_xor_si128(v0, p0),
+			_mm_xor_si128(v1, p1));
+
+	x = _mm_or_si128(x, _mm_srli_si128(x, 8));
+	x = _mm_or_si128(x, _mm_srli_si128(x, 4));
+	x = _mm_or_si128(x, _mm_srli_si128(x, 2));
+
+	acc |= (uint16_t)_mm_cvtsi128_si32(x);
+	prev = (uint16_t)_mm_extract_epi16(v1, 7);
+	in += MipMapScaleFactor;
 #else
-#error Endian unknown
+	/*
+	 * No SSE2 (the ARM builds end up here): sixteen samples, one at a
+	 * time. Measured faster than a 32 bit word walk on Apple silicon
+	 * because the compiler unrolls and vectorises this plain loop
+	 * (0.033 against 0.065 ms/MiB).
+	 */
+	for (uint64_t i = 0; i < MipMapScaleFactor; i++) {
+		const uint16_t sample = *in++;
+
+		acc = (uint16_t)(acc | (prev ^ sample));
+		prev = sample;
+	}
 #endif
-	acc |= acc32 & 0xffff;
-	acc |= (acc32 >> 16) & 0xffff;
-	in = (const uint16_t*)in32;
 }
 
 template <class T>
@@ -410,6 +457,15 @@ void LogicSegment::append_payload(void *data, uint64_t data_size)
 	else
 		sample_count = data_size / unit_size_;
 
+	/*
+	 * The steps below are what the driver's "feed" figure is made of, so
+	 * each one is timed and added to the host feed profile: the copy into
+	 * the block store, the display filter, the mip map the views draw
+	 * from, and telling the signals that samples arrived. The driver
+	 * prints the sums on its once-a-second "Stream:" line.
+	 */
+	gint64 phase_start = g_get_monotonic_time();
+
 	if (!bad_memory_){
 		try{
 			if (channel_num_ < 8)
@@ -425,18 +481,33 @@ void LogicSegment::append_payload(void *data, uint64_t data_size)
 	}else{
 		return;
 	}
+	{
+		const gint64 now = g_get_monotonic_time();
+		sr_host_feed_add(SR_HOST_FEED_COPY, now - phase_start);
+		phase_start = now;
+	}
 	// Generate the first mip-map from the data
-	if (filter_active_)
+	if (filter_active_) {
 		advance_filter_locked();
+		const gint64 now = g_get_monotonic_time();
+		sr_host_feed_add(SR_HOST_FEED_FILTER, now - phase_start);
+		phase_start = now;
+	}
 	append_payload_to_mipmap();
+	{
+		const gint64 now = g_get_monotonic_time();
+		sr_host_feed_add(SR_HOST_FEED_MIPMAP, now - phase_start);
+		phase_start = now;
+	}
 	if (sample_count > 1)
 		owner_.notify_samples_added(SharedPtrToSegment(shared_from_this()),
 			prev_sample_count + 1, prev_sample_count + 1 + sample_count);
 	else
 		owner_.notify_samples_added(SharedPtrToSegment(shared_from_this()),
 			prev_sample_count + 1, prev_sample_count + 1);
+	sr_host_feed_add(SR_HOST_FEED_NOTIFY,
+		g_get_monotonic_time() - phase_start);
 }
-
 void LogicSegment::append_payload_decode(void *data, uint64_t data_size)
 {
 	assert(unit_size_ > 0);
@@ -662,36 +733,75 @@ void LogicSegment::advance_filter_locked()
 	const uint64_t count = sample_count_ - from;
 
 	/*
-	 * get_raw_samples() hands back one sample per unit_size bytes even for
-	 * the layouts that pack several samples into a byte, which is exactly
-	 * the shape the filter works on.
-	 *
 	 * Fed in slices rather than in one go: a rebuild of a long capture runs
 	 * for seconds on the GUI thread, and a single call would keep the
 	 * progress bar at zero for all of it. The filter carries its state
 	 * across calls by design, so slicing changes nothing but the timing.
 	 *
-	 * The filter writes into a slice sized scratch buffer and the settled
-	 * samples are then copied into the block store: its output runs behind
-	 * its input by the lag, so a continuous destination pointer cannot be
-	 * assumed to line up with a block boundary.
+	 * The settled samples go straight into the filtered store through
+	 * reserve() / commit(); a block boundary there ends the slice early and
+	 * the next round carries on with the filter state, which is what makes
+	 * the output lagging its input harmless.
+	 *
+	 * For the byte-per-sample layouts the input is read where it sits, from
+	 * the chunk the segment stored it in (raw_run); only the packed narrow
+	 * layouts still need get_raw_samples() to unpack into the scratch
+	 * buffer, which stays allocated between calls.
 	 */
 	const uint64_t slice = 1u << 20;
-	const size_t scratch = (size_t)(min(slice, count) * us);
-	std::vector<uint8_t> raw(scratch);
-	std::vector<uint8_t> out(scratch);
+
+	/*
+	 * Only the packed narrow layouts are unpacked into the scratch;
+	 * the byte-per-sample layouts are read where they sit (raw_run).
+	 */
+	if (channel_num_ < 8) {
+		const size_t scratch = (size_t)(min(slice, count) * us);
+
+		if (filter_scratch_ < scratch) {
+			filter_raw_.reset(new uint8_t[scratch]);
+			filter_scratch_ = scratch;
+		}
+	}
 
 	for (uint64_t done = 0; done < count; ) {
-		const uint64_t part = min(slice, count - done);
+		uint64_t part = min(slice, count - done);
+		const uint8_t *src;
 
-		get_raw_samples(from + done, part, raw.data());
+		if (channel_num_ >= 8) {
+			uint64_t avail = 0;
+
+			src = raw_run(from + done, part, &avail);
+			if (!src || !avail)
+				break;
+			if (avail < part)
+				part = avail;
+		} else {
+			/*
+			 * get_raw_samples() hands back one sample per unit_size
+			 * byte even for the layouts that pack several samples
+			 * into a byte, which is what the filter works on.
+			 */
+			get_raw_samples(from + done, part, filter_raw_.get());
+			src = filter_raw_.get();
+		}
+
+		/*
+		 * Output goes straight into the filtered store (reserve /
+		 * commit): the transform writes exactly the samples it has
+		 * settled, so there is no copy out of a scratch area.
+		 */
+		uint64_t span = 0;
+		uint8_t *dst = filtered_.reserve(part, us, &span);
+
+		if (!span)
+			break;
+		if (part > span)
+			part = span;
 
 		const uint64_t written = sr_logic_filter_transform(&filter_state_,
-			raw.data(), out.data(), part, us);
+			src, dst, part, us);
 
-		if (written)
-			filtered_.append(out.data(), written, us);
-
+		filtered_.commit(written, us);
 		filtered_samples_ += written;
 		done += part;
 
@@ -1286,7 +1396,35 @@ bool LogicSegment::get_change_bounds(uint64_t sig_mask, uint64_t &first,
 	bool found = false;
 
 	for (uint64_t i = 0; i < blocks; i++) {
-		if (!(get_subsample(0, i) & sig_mask))
+		uint64_t bits;
+
+		if (i == 0) {
+			/*
+			 * The first block has no sample in front of it: the mip-map
+			 * builds it against a virtual 0, so every channel that reads
+			 * 1 in the first sample looks changed there. That is not a
+			 * change of the signal - ask the samples of the block
+			 * themselves which channels really move inside it. Left as
+			 * the mip-map has it, every such channel starts its span at
+			 * sample 0 and "zoom to waveform" fits the capture from its
+			 * very beginning.
+			 */
+			const uint64_t n = min(count,
+				(uint64_t)MipMapScaleFactor);
+			uint64_t prev = get_unpacked_sample(0);
+
+			bits = 0;
+			for (uint64_t k = 1; k < n; k++) {
+				const uint64_t cur = get_unpacked_sample(k);
+
+				bits |= prev ^ cur;
+				prev = cur;
+			}
+		} else {
+			bits = get_subsample(0, i);
+		}
+
+		if (!(bits & sig_mask))
 			continue;
 
 		if (!found) {
@@ -1498,21 +1636,88 @@ void LogicSegment::advance_mipmap_from_filtered_locked(int pct_from, int pct_to)
 
 	const uint64_t span = new_length - prev_length;
 	int reported = pct_from;
+	uint64_t i = prev_length;
 
-	for (uint64_t i = prev_length; i < new_length; i++) {
+	/*
+	 * One report per percent: the callback redraws the window, and doing
+	 * that per block would cost more than the work itself.
+	 */
+	auto report = [&](uint64_t done_index) {
+		if (pct_from < 0)
+			return;
+		const int percent = pct_from + (int)((done_index - prev_length) *
+			(uint64_t)(pct_to - pct_from) / span);
+		if (percent > reported) {
+			reported = percent;
+			report_progress(percent);
+		}
+	};
+
+	while (i < new_length) {
 		const uint64_t first = i * MipMapScaleFactor;
 		uint64_t avail = 0;
 		const uint8_t *block = filtered_.run(first, unit_size_, &avail);
-		uint16_t accumulator = 0;
 
 		/*
-		 * The sixteen samples of one entry are laid out as plain 8 or 16
-		 * bit values for the two layouts this device produces, and reading
-		 * them through unpack_sample() costs a switch per sample on the
-		 * loop that walks the whole capture. The generic path stays for
-		 * the wider layouts and for the entry that straddles a block
-		 * boundary, which is at most one per million samples.
+		 * Whole entries that sit in one contiguous run go through the
+		 * same block kernel the raw path uses (downsampleTmain), one
+		 * run at a time: a level 0 entry is sixteen samples, and asking
+		 * the block store for a pointer per entry (plus a sample at a
+		 * time loop) was what made this walk the expensive half of a
+		 * filtered capture. The per-entry path below stays for the
+		 * layouts wider than two bytes, for big-endian hosts, and for
+		 * the one entry that straddles two blocks of the store.
 		 */
+		uint64_t entries = 0;
+
+		if (block && avail >= MipMapScaleFactor &&
+				(unit_size_ == 1 || unit_size_ == 2) &&
+				Q_BYTE_ORDER == Q_LITTLE_ENDIAN) {
+			entries = avail / MipMapScaleFactor;
+			if (entries > new_length - i)
+				entries = new_length - i;
+		}
+
+		if (entries) {
+			if (unit_size_ == 2) {
+				const uint16_t *in = (const uint16_t *)(const void *)block;
+				uint16_t *out = (uint16_t *)(void *)m0.data + i;
+				uint16_t p16 = prev;
+
+				for (uint64_t e = 0; e < entries; e++) {
+					uint16_t acc = 0;
+
+					downsampleTmain<uint16_t>(in, acc, p16);
+					out[e] = acc;
+					report(i + e);
+				}
+				prev = p16;
+			} else {
+				const uint8_t *in = block;
+				uint8_t *out = (uint8_t *)m0.data + i;
+				uint8_t p8 = (uint8_t)prev;
+
+				for (uint64_t e = 0; e < entries; e++) {
+					uint8_t acc = 0;
+
+					downsampleTmain<uint8_t>(in, acc, p8);
+					out[e] = acc;
+					report(i + e);
+				}
+				prev = p8;
+			}
+			i += entries;
+			continue;
+		}
+
+		/*
+		 * One entry, a sample at a time. The sixteen samples of one
+		 * entry are laid out as plain 8 or 16 bit values for the two
+		 * layouts this device produces; the generic branch stays for
+		 * the wider layouts.
+		 */
+		uint16_t accumulator = 0;
+
 		if (block && avail >= MipMapScaleFactor && unit_size_ == 2) {
 			for (unsigned int k = 0; k < MipMapScaleFactor; k++) {
 				uint16_t s;
@@ -1542,19 +1747,10 @@ void LogicSegment::advance_mipmap_from_filtered_locked(int pct_from, int pct_to)
 			}
 		}
 
-		pack_sample((uint8_t*)m0.data + (size_t)(i * unit_size_),
+		pack_sample((uint8_t *)m0.data + (size_t)(i * unit_size_),
 			accumulator);
-
-		/* One report per percent: the callback redraws the window, and
-		 * doing that per block would cost more than the work itself. */
-		if (pct_from >= 0) {
-			const int percent = pct_from +
-				(int)((i - prev_length) * (uint64_t)(pct_to - pct_from) / span);
-			if (percent > reported) {
-				reported = percent;
-				report_progress(percent);
-			}
-		}
+		report(i);
+		i++;
 	}
 
 	advance_higher_mipmaps_locked();

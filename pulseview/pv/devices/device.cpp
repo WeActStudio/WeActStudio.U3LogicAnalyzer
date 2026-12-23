@@ -60,6 +60,33 @@ shared_ptr<sigrok::Device> Device::device() const
 
 template uint64_t Device::read_config(const sigrok::ConfigKey*, const uint64_t);
 
+string Device::read_config_str(const ConfigKey *key)
+{
+	assert(key);
+
+	if (!device_)
+		return string();
+
+	/* A device without statistics simply has no such key. */
+	if (!device_->config_check(key, Capability::GET))
+		return string();
+
+	try {
+		VariantBase value = device_->config_get(key);
+
+		if (!g_variant_is_of_type(value.gobj(), G_VARIANT_TYPE_STRING))
+			return string();
+
+		const gchar *text = g_variant_get_string(value.gobj(), nullptr);
+
+		return string(text ? text : "");
+	} catch (const sigrok::Error &e) {
+		qWarning() << QApplication::tr("Querying config key %1 resulted in %2")
+			.arg(QString::fromStdString(key->identifier()), e.what());
+		return string();
+	}
+}
+
 template<typename T>
 T Device::read_config(const ConfigKey *key, const T default_value)
 {

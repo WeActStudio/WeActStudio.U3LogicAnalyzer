@@ -112,6 +112,44 @@ public:
 		}
 	}
 
+	/*
+	 * Writable space for up to `want` samples at the end of the store, for
+	 * callers that make the samples in place. The pointer is good for
+	 * min(want, *span) samples (a block boundary may come first), and
+	 * commit() then makes `count` of them part of the store. The display
+	 * filter writes its output straight in here instead of into a scratch
+	 * buffer that append() would copy again.
+	 */
+	uint8_t *reserve(uint64_t want, unsigned int unit_size, uint64_t *span)
+	{
+		const uint64_t block = samples_ >> kBlockShift;
+		const uint64_t offset = samples_ & kBlockMask;
+		uint64_t n = kBlockSamples - offset;
+
+		if (n > want)
+			n = want;
+		*span = n;
+
+		return writable_block(block, unit_size) +
+			(size_t)(offset * unit_size);
+	}
+
+	void commit(uint64_t count, unsigned int unit_size)
+	{
+		if (!count)
+			return;
+
+		samples_ += count;
+
+		/* A block that just filled can be judged now. */
+		if ((samples_ & kBlockMask) == 0) {
+			const uint64_t block = (samples_ >> kBlockShift) - 1;
+
+			share_if_uniform(block, unit_size);
+			share_with_previous(block, unit_size);
+		}
+	}
+
 	/* Makes room for count samples; the contents are left undefined. */
 	void grow_to(uint64_t count, unsigned int unit_size)
 	{
@@ -467,6 +505,14 @@ private:
 	struct sr_logic_filter_state filter_state_;
 	FilteredBuffer filtered_;
 	uint64_t filtered_samples_ = 0;
+	/*
+	 * Scratch the display filter unpacks the packed narrow layouts into,
+	 * kept between calls: the filter runs once per block that arrives,
+	 * and fresh vectors here zeroed the area (twice) and went back to
+	 * the allocator every time. Unused for the byte-per-sample layouts.
+	 */
+	std::unique_ptr<uint8_t[]> filter_raw_;
+	size_t filter_scratch_ = 0;
 };
 
 } // namespace data

@@ -64,6 +64,7 @@
 #include "views/trace/signal.hpp"
 #include "views/trace/view.hpp"
 #include <libsigrokcxx/libsigrokcxx.hpp>
+#include <libsigrok/host_feed_profile.h>
 #include <fstream>
 using namespace std;
 #ifdef ENABLE_FLOW
@@ -2282,6 +2283,22 @@ void Session::update_signals()
 		}
 	}
 
+#ifdef ENABLE_DECODE
+	/*
+	 * A channel mode change disables the signals the narrower capture has
+	 * no room for (D8..D15 after switching to 8 channels).  Decoder
+	 * channels bound to them have to lose the binding, otherwise the
+	 * decoder would read a bit that is not in the sample.
+	 */
+	for (const shared_ptr<SignalBase>& sb : signalbases_) {
+		if (!sb->is_decode_signal())
+			continue;
+		auto ds = dynamic_pointer_cast<data::DecodeSignal>(sb);
+		if (ds)
+			ds->drop_unavailable_channels();
+	}
+#endif
+
 	signals_changed();
 }
 
@@ -2348,6 +2365,13 @@ void Session::sample_thread_proc(function<void (const QString)> error_handler)
 				sb->clear_sample_data();
 		// Read by the GUI through get_highest_segment_id().
 		highest_segment_id_ = -1;
+		/*
+		 * The counts and the trigger marks belong to the capture before: the
+		 * page reads them while this one is being armed, and would take the
+		 * old totals for the new capture's (a full bar at the first look).
+		 */
+		segment_sample_count_.clear();
+		trigger_list_.clear();
 	}
 	frame_began_ = false;
 
@@ -2614,10 +2638,33 @@ void Session::feed_in_trigger(uint64_t trigger_offs)
 	trigger_list_.clear();
 	segment_sample_count_.clear();
 
+	/*
+	 * The segment the trigger landed in is kept, and the samples after
+	 * the trigger go into it. The counter has to reach that id again as
+	 * soon as they come in: this driver sends the pre-trigger window
+	 * before it announces the trigger, so the segment already exists
+	 * here and no new one is made for these samples - signal_new_segment()
+	 * would not grow the vector for them. Left empty, every read stays 0
+	 * for the rest of the capture.
+	 */
+	if (highest_segment_id_ >= 0)
+		segment_sample_count_.resize(
+			static_cast<size_t>(highest_segment_id_) + 1, 0);
+
 	// The channel containing most samples should be most accurate
 	uint64_t sample_count = 0;
 	cur_samplerate_ = samplerate;
-	{
+	/*
+	 * A trigger that arrives before any sample of this capture has been fed
+	 * finds the segments still holding the capture before: those samples are
+	 * no part of where this trigger sits. With no pre-trigger data there is
+	 * nothing of this capture to count yet, and the trigger is at its start.
+	 *
+	 * (is_first_trigger_ is set in start_capture() before the sampling
+	 * thread is started and only that thread clears it afterwards, so it
+	 * reads true here exactly when no sample of this capture has come in.)
+	 */
+	if (!is_first_trigger_) {
 		for (const shared_ptr<pv::data::SignalData>& d : all_signal_data_) {
 			assert(d);
 			uint64_t temp_count = 0;
@@ -2648,7 +2695,16 @@ void Session::feed_in_trigger(uint64_t trigger_offs)
 	// TODO Create timestamp from segment start time + segment's current sample count
 	util::Timestamp timestamp = (double)(sample_count + trigger_offs) / cur_samplerate_;
 	trigger_list_.emplace_back(segment_id, timestamp);
-	trigger_event(highest_segment_id_, timestamp);
+	/*
+	 * A trigger at the very first sample, with an empty pre-trigger window,
+	 * arrives before any sample of this capture: no segment exists yet and
+	 * highest_segment_id_ is still -1 from start_capture(). A view compares
+	 * the id with the segment it shows (0) and would drop the marker; the
+	 * trigger sits at the start of segment 0 then, the same id that was
+	 * recorded in trigger_list_ above.
+	 */
+	trigger_event(highest_segment_id_ >= 0 ? highest_segment_id_
+		: static_cast<int>(segment_id), timestamp);
 }
 
 void Session::feed_in_frame_begin()
@@ -2715,8 +2771,20 @@ LinkStopReason Session::report_link_stop_reason()
 		return LinkStopReason::None;
 	}
 
+	/*
+	 * What the driver counted as delivered: 0 for a driver that keeps no
+	 * count, or for a board that went away before one could be taken.
+	 */
+	uint64_t delivered = 0;
+	try {
+		delivered = device_->read_config<uint64_t>(ConfigKey::LINK_RATE);
+	} catch (Error& e) {
+		delivered = 0;
+	}
+
 	qDebug() << "Driver stopped the capture at" << configured << "Hz,"
-		<< "reason" << (qulonglong)reason;
+		<< "reason" << (qulonglong)reason
+		<< ", delivered" << (qulonglong)delivered << "B/s";
 
 	/*
 	 * Remember the stop: the message box runs its own event loop, and a
@@ -2724,7 +2792,7 @@ LinkStopReason Session::report_link_stop_reason()
 	 */
 	link_stop_reported_ = true;
 
-	sample_rate_too_low(configured, reason);
+	sample_rate_too_low(configured, reason, delivered);
 
 	return static_cast<LinkStopReason>(reason);
 }
@@ -2836,7 +2904,16 @@ void Session::feed_in_logic(shared_ptr<sigrok::Logic> logic)
 					cur_logic_segment_->get_sample_count());
 	}
 
-	data_received();
+	/*
+	 * Everything connected to data_received() runs here, on the driver's
+	 * read thread, and so is part of the feed time the driver measures.
+	 */
+	{
+		const gint64 start = g_get_monotonic_time();
+		data_received();
+		sr_host_feed_add(SR_HOST_FEED_RECEIVED,
+			g_get_monotonic_time() - start);
+	}
 }
 
 void Session::feed_in_analog(shared_ptr<sigrok::Analog> analog)

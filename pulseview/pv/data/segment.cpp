@@ -307,19 +307,26 @@ void Segment::append_single_sample(void *data)
 
 		chunk_types_.back() = type;
 
+		uint8_t* reused = nullptr;
+
 		if (type != ChunkType::NORMAL) {
-			delete[] current_chunk_;
+			/* Not kept in the data; its memory becomes the next chunk. */
+			reused = current_chunk_;
 			data_chunks_.back() = nullptr;
 		}
 
-		try {
-			current_chunk_ = new uint8_t[chunk_size_ + 7];  /* FIXME +7 is workaround for #1284 */
-		} catch (bad_alloc&) {
-			qDebug() << "append_single_sample: chunk allocation failed";
-			current_chunk_ = nullptr;
-			bad_memory_ = true;
-			Q_EMIT memoryError();
-			return;
+		if (reused) {
+			current_chunk_ = reused;
+		} else {
+			try {
+				current_chunk_ = new uint8_t[chunk_size_ + 7];  /* FIXME +7 is workaround for #1284 */
+			} catch (bad_alloc&) {
+				qDebug() << "append_single_sample: chunk allocation failed";
+				current_chunk_ = nullptr;
+				bad_memory_ = true;
+				Q_EMIT memoryError();
+				return;
+			}
 		}
 		data_chunks_.push_back(current_chunk_);
 		chunk_types_.push_back(ChunkType::NORMAL);
@@ -370,19 +377,26 @@ void Segment::append_samples(void* data, uint64_t samples)
 
 			chunk_types_.back() = type;
 
+			uint8_t* reused = nullptr;
+
 			if (type != ChunkType::NORMAL) {
-				delete[] current_chunk_;
+				/* Not kept in the data; its memory becomes the next chunk. */
+				reused = current_chunk_;
 				data_chunks_.back() = nullptr;
 			}
 
-			try {
-				current_chunk_ = new uint8_t[chunk_size_ + 7];  /* FIXME +7 is workaround for #1284 */
-			} catch (bad_alloc&) {
-				qDebug() << "append_samples: chunk allocation failed";
-				current_chunk_ = nullptr;
-				bad_memory_ = true;
-				Q_EMIT memoryError();
-				return;
+			if (reused) {
+				current_chunk_ = reused;
+			} else {
+				try {
+					current_chunk_ = new uint8_t[chunk_size_ + 7];  /* FIXME +7 is workaround for #1284 */
+				} catch (bad_alloc&) {
+					qDebug() << "append_samples: chunk allocation failed";
+					current_chunk_ = nullptr;
+					bad_memory_ = true;
+					Q_EMIT memoryError();
+					return;
+				}
 			}
 
 			data_chunks_.push_back(current_chunk_);
@@ -395,6 +409,38 @@ void Segment::append_samples(void* data, uint64_t samples)
 		sample_count_ += samples;
 	else
 		sample_count_ += (uint64_t)(samples * unit_size_temp);
+}
+
+/*
+ * The run of samples that starts at `start` and stays inside one chunk of
+ * the store, as a pointer into the chunk itself. get_raw_samples() copies
+ * the same bytes out chunk by chunk; callers that only stream through the
+ * data (the display filter) can read them where they are instead.
+ */
+const uint8_t* Segment::raw_run(uint64_t start, uint64_t count,
+	uint64_t *avail) const
+{
+	if (avail)
+		*avail = 0;
+	if (start >= sample_count_ || count == 0 || channel_num_ < 8)
+		return nullptr;
+
+	if (count > sample_count_ - start)
+		count = sample_count_ - start;
+
+	lock_guard<recursive_mutex> lock(mutex_);
+
+	const uint64_t byte_start = start * unit_size_;
+	const uint64_t chunk_num = byte_start / chunk_size_;
+	const uint64_t chunk_offs = byte_start % chunk_size_;
+	const uint8_t* chunk = get_chunk_ptr_internal(chunk_num);
+	uint64_t n = (chunk_size_ - chunk_offs) / unit_size_;
+
+	if (n > count)
+		n = count;
+	if (avail)
+		*avail = n;
+	return chunk + chunk_offs;
 }
 
 const uint8_t* Segment::get_raw_sample(uint64_t sample_num) const

@@ -133,6 +133,13 @@ public:
 	void reset_decode(bool shutting_down = false);
 	void begin_decode();
 
+	/*
+	 * Stops the mux and decode threads when they are running. A thread is
+	 * joined once it has left its loop; what it was reading is safe to
+	 * change only after that.
+	 */
+	void stop_decode_threads();
+
 	/**
 	 * Throw away what the decoder produced and run it again over the data as
 	 * it is now. A filter width change alters what the decoder reads without
@@ -149,6 +156,12 @@ public:
 	void assign_signal(const uint16_t channel_id, shared_ptr<const SignalBase> signal);
 	void assign_signal_no_decode(const uint16_t channel_id, shared_ptr<const SignalBase> signal);
 	int get_assigned_signal_count() const;
+
+	/**
+	 * Clears the decoder channels bound to signals that were disabled
+	 * (a lower channel count leaves D8..D15 without data in the sample).
+	 */
+	void drop_unavailable_channels();
 
 	void update_output_signals();
 
