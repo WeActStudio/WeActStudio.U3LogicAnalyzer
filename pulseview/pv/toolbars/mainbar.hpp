@@ -44,6 +44,7 @@
 #include <QToolButton>
 #include <pv/popups/channels.hpp>
 #include <pv/session.hpp>
+#include <pv/globalsettings.hpp>
 #include <pv/views/trace/standardbar.hpp>
 #include <pv/widgets/devicetoolbutton.hpp>
 #include <pv/widgets/popuptoolbutton.hpp>
@@ -89,7 +90,7 @@ class View;
 
 namespace toolbars {
 
-class MainBar : public pv::views::trace::StandardBar
+class MainBar : public pv::views::trace::StandardBar, public GlobalSettingsInterface
 {
 	Q_OBJECT
 
@@ -121,6 +122,9 @@ public:
 	MainBar(Session &session, QWidget *parent,
 		pv::views::trace::View *view);
 	~MainBar();
+	/* GlobalSettingsInterface: the cover of a running or armed capture can
+	 * be turned off and on while the page lives. */
+	void on_setting_changed(const QString &key, const QVariant &value) override;
 	void update_device_list();
 	/* The one list every refresh builds: who is on the bus, plus the board
 	 * this page holds when the scan no longer hands it back. With keep_label

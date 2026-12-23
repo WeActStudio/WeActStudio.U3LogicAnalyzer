@@ -1029,6 +1029,16 @@ Please check the device connection and firmware file.</source>
         <translation>在触发器处显示时间零点</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Show the capture and trigger &amp;mask</source>
+        <translation>显示采集和触发遮罩</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Cover the waveform with the state of the capture: waiting for the trigger, then how much of the capture has arrived. With the cover off the run and stop button alone shows the state.</source>
+        <translation>在波形区上覆盖显示采集的状态：等待触发，以及已经采到的比例。关闭后，仅由运行/停止按钮显示采集状态。</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="410"/>
         <location filename="../pv/mainwindow.cpp" line="3506"/>
         <source>Always keep &amp;newest samples at the right edge during capture</source>

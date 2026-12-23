@@ -1119,6 +1119,16 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <translation>Zeitnullpunkt am &amp;Trigger anzeigen</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Show the capture and trigger &amp;mask</source>
+        <translation>Aufnahme- und Trigger-&amp;Maske anzeigen</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Cover the waveform with the state of the capture: waiting for the trigger, then how much of the capture has arrived. With the cover off the run and stop button alone shows the state.</source>
+        <translation>Die Wellenform mit dem Zustand der Aufnahme abdecken: warten auf den Trigger, danach der bereits erfasste Anteil. Ohne diese Abdeckung zeigt nur die Start-/Stopp-Schaltfläche den Zustand an.</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="414"/>
         <source>Allow &amp;vertical dragging in the view area</source>
         <translation>&amp;vertikales Ziehen im Ansichtsbereich erlauben</translation>

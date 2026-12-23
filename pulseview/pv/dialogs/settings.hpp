@@ -90,6 +90,7 @@ private Q_SLOTS:
 	void on_view_zoomToFitDuringAcq_changed(int state);
 	void on_view_zoomToFitAfterAcq_changed(int state);
 	void on_view_triggerIsZero_changed(int state);
+	void on_view_showCaptureMask_changed(int state);
 	void on_view_coloredBG_changed(int state);
 	void on_view_stickyScrolling_changed(int state);
 	void on_view_allowVerticalDragging_changed(int state);

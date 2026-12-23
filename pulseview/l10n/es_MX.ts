@@ -1017,6 +1017,16 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
         <translation>Mostrar el tiempo cero en el &amp;trigger</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Show the capture and trigger &amp;mask</source>
+        <translation>Mostrar la &amp;máscara de captura y disparo</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Cover the waveform with the state of the capture: waiting for the trigger, then how much of the capture has arrived. With the cover off the run and stop button alone shows the state.</source>
+        <translation>Cubrir la forma de onda con el estado de la captura: esperando el disparo y después qué parte de la captura ha llegado. Sin la máscara, solo el botón de iniciar/detener muestra el estado.</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="414"/>
         <source>Allow &amp;vertical dragging in the view area</source>
         <translation>Permitir arrastrar &amp;verticalmente en el área de vista</translation>

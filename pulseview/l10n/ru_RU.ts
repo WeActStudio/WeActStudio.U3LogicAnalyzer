@@ -1029,6 +1029,16 @@ Please check the device connection and firmware file.</source>
         <translation>Показывать нулевой момент времени на &amp;trigger</translation>
     </message>
     <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Show the capture and trigger &amp;mask</source>
+        <translation>Показать &amp;маску захвата и триггера</translation>
+    </message>
+    <message>
+        <location filename="../pv/dialogs/settings.cpp"/>
+        <source>Cover the waveform with the state of the capture: waiting for the trigger, then how much of the capture has arrived. With the cover off the run and stop button alone shows the state.</source>
+        <translation>Перекрывать осциллограмму состоянием захвата: ожидание триггера, затем доля уже принятых данных. Без этой маски состояние показывает только кнопка пуска и остановки.</translation>
+    </message>
+    <message>
         <location filename="../pv/dialogs/settings.cpp" line="414"/>
         <source>Allow &amp;vertical dragging in the view area</source>
         <translation>Разрешить &amp;перетаскивание по вертикали в области просмотра</translation>

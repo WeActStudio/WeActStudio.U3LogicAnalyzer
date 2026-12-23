@@ -266,6 +266,7 @@ const QString GlobalSettings::Key_View_DefaultDivHeight = "View_DefaultDivHeight
 const QString GlobalSettings::Key_View_DefaultLogicHeight = "View_DefaultLogicHeight";
 const QString GlobalSettings::Key_View_SubWindowWidth = "View_SubWindowWidth";
 const QString GlobalSettings::Key_View_ShowHoverMarker = "View_ShowHoverMarker";
+const QString GlobalSettings::Key_View_ShowCaptureMask = "View_ShowCaptureMask";
 const QString GlobalSettings::Key_View_SnapDistance = "View_SnapDistance";
 const QString GlobalSettings::Key_View_CursorFillColor = "View_CursorFillColor";
 const QString GlobalSettings::Key_View_CursorShowFrequency = "View_CursorShowFrequency";
@@ -417,6 +418,9 @@ void GlobalSettings::set_defaults_where_needed()
 
 	if (!contains(Key_View_ShowHoverMarker))
 		setValue(Key_View_ShowHoverMarker, false);
+
+	if (!contains(Key_View_ShowCaptureMask))
+		setValue(Key_View_ShowCaptureMask, true);
 
 	if (!contains(Key_View_SnapDistance))
 		setValue(Key_View_SnapDistance, 1000);

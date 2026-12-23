@@ -98,6 +98,9 @@ public:
 	static const QString Key_View_DefaultLogicHeight;
 	static const QString Key_View_SubWindowWidth;
 	static const QString Key_View_ShowHoverMarker;
+	/* Whether a running or armed capture covers the trace with the capture
+	 * and trigger cover ("Waiting for trigger", "Capturing ..."). */
+	static const QString Key_View_ShowCaptureMask;
 	static const QString Key_View_SnapDistance;
 	static const QString Key_View_CursorFillColor;
 	static const QString Key_View_CursorShowInterval;

@@ -487,6 +487,14 @@ QWidget *Settings::get_view_settings_form(QWidget *parent)
 		SLOT(on_view_triggerIsZero_changed(int)));
 	trace_view_layout->addRow(tr("Show time zero at the &trigger"), cb);
 
+	cb = create_checkbox(GlobalSettings::Key_View_ShowCaptureMask,
+		SLOT(on_view_showCaptureMask_changed(int)));
+	cb->setToolTip(util::wrap_tooltip_text(tr(
+		"Cover the waveform with the state of the capture: waiting for the "
+		"trigger, then how much of the capture has arrived. With the cover "
+		"off the run and stop button alone shows the state.")));
+	trace_view_layout->addRow(tr("Show the capture and trigger &mask"), cb);
+
 	cb = create_checkbox(GlobalSettings::Key_View_StickyScrolling,
 		SLOT(on_view_stickyScrolling_changed(int)));
 	trace_view_layout->addRow(tr("Always keep &newest samples at the right edge during capture"), cb);
@@ -1013,6 +1021,12 @@ void Settings::on_view_triggerIsZero_changed(int state)
 {
 	GlobalSettings settings;
 	settings.setValue(GlobalSettings::Key_View_TriggerIsZeroTime, state ? true : false);
+}
+
+void Settings::on_view_showCaptureMask_changed(int state)
+{
+	GlobalSettings settings;
+	settings.setValue(GlobalSettings::Key_View_ShowCaptureMask, state ? true : false);
 }
 
 void Settings::on_view_coloredBG_changed(int state)

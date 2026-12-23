@@ -943,6 +943,8 @@ namespace pv
 			update_upgrade_action();
 
 			apply_platform_layout();
+
+			GlobalSettings::add_change_handler(this);
 		}
 
 		void MainBar::retranslate_ui()
@@ -1050,6 +1052,8 @@ namespace pv
 
 	MainBar::~MainBar()
 		{
+			GlobalSettings::remove_change_handler(this);
+
 			/*
 			 * Hot-plug belongs to the bar that started the watcher. Another
 			 * session's bar being destroyed must not take it down: clearing
@@ -1493,6 +1497,16 @@ namespace pv
 
 		void MainBar::show_awaiting_trigger_mask()
 		{
+			/*
+			 * The cover can be turned off in the settings; the run button
+			 * then shows the state the capture is in on its own.
+			 */
+			{
+				GlobalSettings settings;
+				if (!settings.value(GlobalSettings::Key_View_ShowCaptureMask).toBool())
+					return;
+			}
+
 			if (mask_kind_ != MaskKind::None &&
 				mask_kind_ != MaskKind::AwaitTrigger &&
 				mask_kind_ != MaskKind::Capture)
@@ -1511,6 +1525,12 @@ namespace pv
 
 		void MainBar::show_capturing_mask()
 		{
+			{
+				GlobalSettings settings;
+				if (!settings.value(GlobalSettings::Key_View_ShowCaptureMask).toBool())
+					return;
+			}
+
 			/*
 			 * A capture wears this cover from its first sample on, whether
 			 * it was armed on a trigger or started straight away: the armed
@@ -4243,6 +4263,29 @@ namespace pv
 			/* Release CH375DLL */
 			ch375_cleanup();
 #endif
+		}
+
+		void MainBar::on_setting_changed(const QString &key, const QVariant &value)
+		{
+			if (key != GlobalSettings::Key_View_ShowCaptureMask)
+				return;
+
+			if (!value.toBool()) {
+				/* The covers say what a capture is doing; with the setting
+				 * off the one that is up goes at once. */
+				clear_capture_mask();
+				return;
+			}
+
+			/* Turned back on while a capture runs: the cover returns with the
+			 * state the capture is in. */
+			const pv::Session::capture_state state = session_.get_capture_state();
+			if (session_.is_repeat_acquisition_ && state == pv::Session::Stopped)
+				return;
+			if (state == pv::Session::AwaitingTrigger)
+				show_awaiting_trigger_mask();
+			else if (state == pv::Session::Running)
+				show_capturing_mask();
 		}
 
 		void MainBar::on_capture_state_changed(int state)
