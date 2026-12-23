@@ -268,6 +268,11 @@ The acquisition was stopped. The data captured before that may be incomplete or 
 La adquisición se detuvo. Los datos capturados antes de eso pueden estar incompletos o ser incorrectos. Pruebe una tasa de muestreo más baja, menos canales u otro puerto USB.</translation>
     </message>
     <message>
+        <location filename="../pv/mainwindow.cpp" line="3974"/>
+        <source>Measured delivery: %1 MB/s.</source>
+        <translation>Entrega medida: %1 MB/s.</translation>
+    </message>
+    <message>
         <location filename="../pv/mainwindow.cpp" line="2803"/>
         <location filename="../pv/mainwindow.cpp" line="3435"/>
         <source>This session contains unsaved data. Close anyway?</source>
@@ -364,6 +369,26 @@ La adquisición se detuvo. Los datos capturados antes de eso pueden estar incomp
         <location filename="../pv/mainwindow.cpp" line="1215"/>
         <source>Export Only the Capture to a New Session</source>
         <translation>Exportar solo la captura a una sesión nueva</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Instruction Set Support</source>
+        <translation>Compatibilidad de conjuntos de instrucciones</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>This computer does not support instruction sets the software uses: %1</source>
+        <translation>Este equipo no admite conjuntos de instrucciones que el programa usa: %1</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The software uses %1 for its accelerated paths. Without the missing sets it falls back to the slower generic code, so the highest sample rate (16 channels at 200 MHz) may not be sustained.</source>
+        <translation>El programa usa %1 para sus rutas aceleradas. Sin los conjuntos que faltan recurre al código genérico más lento, por lo que podría no mantener la frecuencia de muestreo máxima (16 canales a 200 MHz).</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Do not show this again</source>
+        <translation>No volver a mostrar</translation>
     </message>
 </context>
 <context>
@@ -1669,6 +1694,39 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Memory used</source>
+        <translation>Memoria usada</translation>
+    </message>
+    <message>
+        <source>Worst case memory</source>
+        <translation>Peor caso</translation>
+    </message>
+    <message>
+        <source>Free memory</source>
+        <translation>Memoria libre</translation>
+    </message>
+    <message>
+        <source>Measured rate</source>
+        <translation>Tasa medida</translation>
+    </message>
+    <message>
+        <source>Needed rate</source>
+        <translation>Tasa necesaria</translation>
+    </message>
+    <message>
+        <source>Data feed</source>
+        <translation>Datos</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Trigger</source>
+        <translation>Disparo</translation>
+    </message>
+    <message>
+        <source>Longest gap between reads</source>
+        <translation>Mayor pausa entre lecturas</translation>
+    </message>
+    <message>
         <source>Now %1 GB, worst case %2 GB</source>
         <translation>Ahora %1 GB, en el peor caso %2 GB</translation>
     </message>
@@ -1712,6 +1770,31 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
         <location filename="../pv/toolbars/mainbar.cpp"/>
         <source>The stored capture is being filtered again</source>
         <translation>La captura almacenada se filtra de nuevo</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Waiting for trigger</source>
+        <translation>Esperando disparo</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture starts when the trigger condition is met</source>
+        <translation>La captura comienza cuando se cumple la condición de disparo</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Triggered, capturing</source>
+        <translation>Disparado, capturando</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Capturing</source>
+        <translation>Capturando</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture is being filled</source>
+        <translation>La captura se está llenando</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
@@ -2210,6 +2293,31 @@ Por favor, compruebe la conexión del dispositivo y el archivo de firmware.</tra
         <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
         <source>Close</source>
         <translation>Cerrar</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (software)</source>
+        <translation>Conjuntos de instrucciones (software)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (CPU)</source>
+        <translation>Conjuntos de instrucciones (CPU)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Not supported</source>
+        <translation>No admitido</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets: %1 (software), %2 (CPU)</source>
+        <translation>Conjuntos de instrucciones: %1 (software), %2 (CPU)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>not supported: %1</source>
+        <translation>no admitido: %1</translation>
     </message>
 </context>
 <context>

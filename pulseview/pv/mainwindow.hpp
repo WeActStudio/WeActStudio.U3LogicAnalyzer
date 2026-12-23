@@ -90,6 +90,12 @@ private:
 public:
 	static bool checkSystemRequirements();
 
+	/**
+	 * Tell the user when a SIMD instruction set the software accelerates
+	 * with is not supported here, and offer not to mention it again.
+	 */
+	static void checkInstructionSupport(QWidget *parent = nullptr);
+
 	/** Offer to install the udev access rules (Linux only, no-op elsewhere). */
 	static bool checkUdevRules();
 	explicit MainWindow(QWidget *parent = nullptr);
@@ -280,10 +286,16 @@ private:
 	 * and a session showing a file hides the selector outright. */
 	void update_session_roles();
 
-	/* Names the tabs, eliding what is too long for the strip and keeping
-	 * the full name in its tool tip. The capture page keeps no close
-	 * button: it is the window's way back to a device. */
+	/* Names the tabs, eliding what is too long for the strip. The full
+	 * name is in the bubble a click on the tab opens. The capture page
+	 * keeps no close button: it is the window's way back to a device. */
 	void update_session_tabs();
+
+	/* What the tab of a page says about it, one line per fact. */
+	QStringList session_tab_lines(const shared_ptr<Session> &session) const;
+
+	/* The bubble with those lines, anchored above the tab. */
+	void show_session_info_popup(int index);
 
 	void apply_session_role(const shared_ptr<Session> &session);
 
@@ -350,7 +362,8 @@ private Q_SLOTS:
 	void on_filter_rebuild_progress(int percent);
 	void on_filter_rebuild_finished();
 
-	void on_sample_rate_too_low(qulonglong configured, qulonglong reason);
+	void on_sample_rate_too_low(qulonglong configured, qulonglong reason,
+		qulonglong delivered);
 
 	void on_new_view(Session *session, int view_type);
 	void on_view_close_clicked();
@@ -360,6 +373,7 @@ private Q_SLOTS:
 	/* Puts the capture page back at the left end after a drag. */
 	void keep_capture_tab_first();
 	void on_tab_double_clicked(int index);
+	void on_tab_clicked(int index);
 	void on_tab_rename_finished();
 	/* Ends the rename, keeping the typed name only when apply is set. */
 	void finish_tab_rename(bool apply);

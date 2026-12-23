@@ -292,6 +292,11 @@ The acquisition was stopped. The data captured before that may be incomplete or 
 Захват остановлен. Данные, полученные до этого, могут быть неполными или неверными. Попробуйте меньший sample rate, меньше каналов или другой порт USB.</translation>
     </message>
     <message>
+        <location filename="../pv/mainwindow.cpp" line="3974"/>
+        <source>Measured delivery: %1 MB/s.</source>
+        <translation>Измеренная скорость передачи: %1 МБ/с.</translation>
+    </message>
+    <message>
         <location filename="../pv/mainwindow.cpp" line="2803"/>
         <location filename="../pv/mainwindow.cpp" line="3435"/>
         <source>This session contains unsaved data. Close anyway?</source>
@@ -365,6 +370,26 @@ The acquisition was stopped. The data captured before that may be incomplete or 
         <location filename="../pv/mainwindow.cpp" line="1215"/>
         <source>Export Only the Capture to a New Session</source>
         <translation>Экспортировать только запись в новый сеанс</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Instruction Set Support</source>
+        <translation>Поддержка наборов инструкций</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>This computer does not support instruction sets the software uses: %1</source>
+        <translation>Этот компьютер не поддерживает наборы инструкций, используемые программой: %1</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The software uses %1 for its accelerated paths. Without the missing sets it falls back to the slower generic code, so the highest sample rate (16 channels at 200 MHz) may not be sustained.</source>
+        <translation>Программа использует %1 для ускоренных путей. Без недостающих наборов она переходит на более медленный общий код, поэтому максимальная частота выборки (16 каналов на 200 МГц) может не удерживаться.</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Do not show this again</source>
+        <translation>Больше не показывать</translation>
     </message>
 </context>
 <context>
@@ -1670,6 +1695,39 @@ Please check the device connection and firmware file.</source>
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Memory used</source>
+        <translation>Занято памяти</translation>
+    </message>
+    <message>
+        <source>Worst case memory</source>
+        <translation>Худший случай</translation>
+    </message>
+    <message>
+        <source>Free memory</source>
+        <translation>Свободно</translation>
+    </message>
+    <message>
+        <source>Measured rate</source>
+        <translation>Измеренная скорость</translation>
+    </message>
+    <message>
+        <source>Needed rate</source>
+        <translation>Требуемая скорость</translation>
+    </message>
+    <message>
+        <source>Data feed</source>
+        <translation>Данные</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Trigger</source>
+        <translation>Триггер</translation>
+    </message>
+    <message>
+        <source>Longest gap between reads</source>
+        <translation>Макс. пауза между чтениями</translation>
+    </message>
+    <message>
         <source>Now %1 GB, worst case %2 GB</source>
         <translation>Сейчас %1 ГБ, максимум %2 ГБ</translation>
     </message>
@@ -1713,6 +1771,31 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/toolbars/mainbar.cpp"/>
         <source>The stored capture is being filtered again</source>
         <translation>Сохранённый захват фильтруется заново</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Waiting for trigger</source>
+        <translation>Ожидание триггера</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture starts when the trigger condition is met</source>
+        <translation>Запись начнётся при выполнении условия триггера</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Triggered, capturing</source>
+        <translation>Триггер сработал, идёт запись</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Capturing</source>
+        <translation>Идёт запись</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture is being filled</source>
+        <translation>Запись заполняется</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
@@ -2211,6 +2294,31 @@ Device already restart.</source>
         <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
         <source>Close</source>
         <translation>Закрыть</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (software)</source>
+        <translation>Наборы инструкций (ПО)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (CPU)</source>
+        <translation>Наборы инструкций (ЦП)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Not supported</source>
+        <translation>Не поддерживается</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets: %1 (software), %2 (CPU)</source>
+        <translation>Наборы инструкций: %1 (ПО), %2 (ЦП)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>not supported: %1</source>
+        <translation>не поддерживается: %1</translation>
     </message>
 </context>
 <context>

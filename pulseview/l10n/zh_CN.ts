@@ -217,6 +217,29 @@ The acquisition was stopped. The data captured before that may be incomplete or 
 采集已停止。在此之前采集到的数据可能不完整或不正确。请降低采样率、减少通道数，或换一个 USB 端口。</translation>
     </message>
     <message>
+        <location filename="../pv/mainwindow.cpp" line="3974"/>
+        <source>Measured delivery: %1 MB/s.</source>
+        <translation>实测传输速率：%1 MB/s。</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The device stopped sending samples before the capture was due to end. Measured delivery %1 MB/s, required for the configured %2: %3 MB/s. The USB link (cable or port) cannot sustain the rate, or the application cannot process the data fast enough.
+
+The acquisition was stopped. The data captured before that may be incomplete or wrong. Try a lower sample rate, fewer channels, or another USB port.</source>
+        <translation>设备在采集结束前就不再上传数据。实测传输速率 %1 MB/s，当前设置的 %2 需要 %3 MB/s。USB 链路（线缆或接口）无法维持该速率，或应用程序处理数据的速度不足。
+
+采集已停止。此前采集到的数据可能不完整或不正确。请尝试降低采样率、减少通道数，或换一个 USB 端口。</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The device stopped sending samples before the capture was due to end. The link sustained the configured %1: measured %2 MB/s, required %3 MB/s. The application took %4 ms to process each MB, while one MB arrives every %5 ms, so the application could not keep up with the data.
+
+The acquisition was stopped. The data captured before that may be incomplete or wrong. Try a lower sample rate, fewer channels, or close other applications while capturing.</source>
+        <translation>设备在采集结束前就不再上传数据。链路可维持当前设置的 %1：实测 %2 MB/s，需要 %3 MB/s。应用程序处理每 MB 数据耗时 %4 ms，而每 %5 ms 即有一 MB 数据到达，应用程序处理速度不足。
+
+采集已停止。此前采集到的数据可能不完整或不正确。请尝试降低采样率、减少通道数，或采集时关闭其它应用程序。</translation>
+    </message>
+    <message>
         <location filename="../pv/mainwindow.cpp" line="215"/>
         <location filename="../pv/mainwindow.cpp" line="2802"/>
         <location filename="../pv/mainwindow.cpp" line="3434"/>
@@ -365,6 +388,26 @@ You can run this application as root later, or copy the rule files from the repo
         <location filename="../pv/mainwindow.cpp" line="1215"/>
         <source>Export Only the Capture to a New Session</source>
         <translation>仅将采集数据导出到新会话</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Instruction Set Support</source>
+        <translation>指令集支持</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>This computer does not support instruction sets the software uses: %1</source>
+        <translation>本软件使用的指令集在当前电脑上不受支持：%1</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The software uses %1 for its accelerated paths. Without the missing sets it falls back to the slower generic code, so the highest sample rate (16 channels at 200 MHz) may not be sustained.</source>
+        <translation>本软件用 %1 作为加速路径；缺少的指令集会退回较慢的通用实现，可能无法稳定达到最高采样率（16 通道 200 MHz）。</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Do not show this again</source>
+        <translation>不再提示</translation>
     </message>
 </context>
 <context>
@@ -1678,6 +1721,39 @@ Please check the device connection and firmware file.</source>
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Memory used</source>
+        <translation>已用内存</translation>
+    </message>
+    <message>
+        <source>Worst case memory</source>
+        <translation>预计占用</translation>
+    </message>
+    <message>
+        <source>Free memory</source>
+        <translation>可用内存</translation>
+    </message>
+    <message>
+        <source>Measured rate</source>
+        <translation>实测速率</translation>
+    </message>
+    <message>
+        <source>Needed rate</source>
+        <translation>需要速率</translation>
+    </message>
+    <message>
+        <source>Data feed</source>
+        <translation>数据</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Trigger</source>
+        <translation>触发</translation>
+    </message>
+    <message>
+        <source>Longest gap between reads</source>
+        <translation>最长读间隔</translation>
+    </message>
+    <message>
         <source>Now %1 GB, worst case %2 GB</source>
         <translation>当前 %1 GB，预计 %2 GB</translation>
     </message>
@@ -1739,6 +1815,31 @@ Please check the device connection and firmware file.</source>
         <location filename="../pv/toolbars/mainbar.cpp"/>
         <source>The stored capture is being filtered again</source>
         <translation>正在按新的滤波宽度重新处理已采集的数据</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Waiting for trigger</source>
+        <translation>等待触发</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture starts when the trigger condition is met</source>
+        <translation>满足触发条件后开始采集</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Triggered, capturing</source>
+        <translation>已触发，正在采集</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Capturing</source>
+        <translation>正在采集</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture is being filled</source>
+        <translation>正在采集数据，直到取满设定的样点数</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
@@ -2219,6 +2320,31 @@ Reinstall the application to restore it.</source>
         <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
         <source>Close</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (software)</source>
+        <translation>指令集（软件）</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (CPU)</source>
+        <translation>指令集（本机 CPU）</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Not supported</source>
+        <translation>不支持</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets: %1 (software), %2 (CPU)</source>
+        <translation>指令集：%1（软件），%2（本机）</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>not supported: %1</source>
+        <translation>不支持：%1</translation>
     </message>
 </context>
 <context>

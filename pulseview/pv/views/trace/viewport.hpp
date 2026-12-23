@@ -143,7 +143,23 @@ public:
 	 * free; the note informs and never stops a capture, because a signal
 	 * that holds its level needs far less than the worst case it names.
 	 */
-	void set_memory_note(const QString &text, bool over);
+	void set_memory_note(const QString &text, bool over,
+		const QStringList &labels = QStringList(),
+		const QStringList &values = QStringList());
+
+	/*
+	 * True when a click at \a pos lands on the memory note. The note is
+	 * painted text, not a widget, so the view asks this before it treats
+	 * the press as a click into the trace.
+	 */
+	bool memory_note_contains(const QPoint &pos) const;
+
+	/*
+	 * The details behind the note - the driver's last statistics window
+	 * and the memory figures - as a bubble like the one a channel label
+	 * opens, anchored above the note.
+	 */
+	void show_memory_note_popup();
 
 private:
 	/**
@@ -171,8 +187,17 @@ private:
 	int touch_axis_ = -1;
 	QPointF measure_start_, measure_mid_, measure_end_;
 
+	/*
+	 * Where the note is painted: the lower right corner, in the font the
+	 * paint lays it out with. Worked out from the text whenever it is
+	 * asked, so a click that lands between a new note and the repaint that
+	 * shows it is still judged against the note that is on screen.
+	 */
+	QRect memory_note_geometry() const;
+
 	QString memory_note_;
 	bool memory_note_over_ = false;
+	QStringList memory_note_labels_, memory_note_values_;
 	
 
 public:

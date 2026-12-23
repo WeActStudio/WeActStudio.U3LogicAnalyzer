@@ -33,10 +33,23 @@ void HoverToolButton::enterEvent(QEvent *event)
 {
     QToolButton::enterEvent(event);
 
+#ifndef Q_OS_ANDROID
+	/*
+	 * On a desk the menu opens as the mouse comes over the button. A
+	 * finger has no hover: the "enter" it sends is the beginning of the
+	 * press itself, and a menu opened from there runs an event loop of
+	 * its own inside that press. The press is only handed over once the
+	 * menu has been put away again - the finger has been lifted long
+	 * before, and the button is left believing it was pressed. A later
+	 * tap is then read as a click on the button, and the button of the
+	 * decoded results, whose click opens the tabular view, opened it by
+	 * itself after a couple of taps.
+	 */
 	/* A disabled button has nothing to offer. "Model" is disabled while a
 	 * capture runs, "Decoding Result" is not. */
 	if (isEnabled())
 		QToolButton::showMenu();
+#endif
 }
 
 bool HoverToolButton::eventFilter(QObject *watched, QEvent *event)

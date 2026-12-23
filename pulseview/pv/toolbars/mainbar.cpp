@@ -43,6 +43,7 @@
 #include <QHelpEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QScreen>
@@ -924,6 +925,8 @@ namespace pv
 			// Setup session_ events
 			connect(&session_, SIGNAL(capture_state_changed(int)),
 					this, SLOT(on_capture_state_changed(int)));
+			connect(&capture_mask_timer_, &QTimer::timeout,
+					this, &MainBar::update_capturing_mask);
 			connect(&session, SIGNAL(device_changed()),
 					this, SLOT(on_device_changed()));
 
@@ -962,9 +965,36 @@ namespace pv
 			menu_file_import_->setTitle(tr("&Import"));
 
 		/* The mask is built once and keeps its words; they are set again
-		 * here so that a language change reaches it too. */
-		if (offline_mask_label_)
-			offline_mask_label_->setText(offline_mask_text());
+		 * here so that a language change reaches it too. Which words is the
+		 * kind's to say: the capture's cover is not the offline one. */
+		if (offline_mask_label_) {
+			switch (mask_kind_) {
+			case MaskKind::AwaitTrigger:
+				offline_mask_label_->setText(awaiting_trigger_mask_text());
+				break;
+			case MaskKind::Capture:
+				offline_mask_label_->setText(capture_mask_text(capture_percent_,
+					capture_armed_));
+				break;
+			case MaskKind::Filter:
+				offline_mask_label_->setText(filter_mask_text(
+					filter_percent_ < 0 ? 0 : filter_percent_));
+				break;
+			case MaskKind::Upgrade:
+				offline_mask_label_->setText(upgrade_mask_text(
+					upgrade_percent_ < 0 ? 0 : upgrade_percent_));
+				break;
+			case MaskKind::Initializing:
+				offline_mask_label_->setText(initializing_mask_text());
+				break;
+			case MaskKind::Busy:
+				offline_mask_label_->setText(busy_mask_text());
+				break;
+			default:
+				offline_mask_label_->setText(offline_mask_text());
+				break;
+			}
+		}
 
 		/* New view entries are created empty and named here, so that
 		 * they follow the language as well. */
@@ -989,6 +1019,10 @@ namespace pv
 		mode_change_button_->setText(tr("Mode"));
 		open_button_->setText(tr("Open"));
 		save_button_->setText(tr("Save"));
+		/* The platform drops the default action of this button (its menu is
+		 * what the button is for there), so the label is set like the two
+		 * above rather than through the action. */
+		new_view_button_->setText(tr("Decoding Result"));
 #ifdef ENABLE_DECODE
 		add_decoder_button_->setToolTip(tr("Add protocol decoder"));
 		add_decoder_button_->setText(tr("Decoder"));
@@ -1198,6 +1232,14 @@ namespace pv
 				mask->setPalette(pal);
 
 				frame->installEventFilter(this);
+				/* The capture's cover is clicked away, so its own clicks -
+				 * the label's and the shade around it - have to be seen.
+				 * A touch is the same thing here: the cover takes touch
+				 * events itself, so a finger on it is eaten (or lifts the
+				 * cover) instead of panning the trace underneath. */
+				mask->setAttribute(Qt::WA_AcceptTouchEvents, true);
+				mask->installEventFilter(this);
+				label->installEventFilter(this);
 				offline_mask_ = mask;
 				offline_mask_label_ = label;
 				offline_mask_page_ = frame;
@@ -1206,7 +1248,19 @@ namespace pv
 			if (offline_mask_label_)
 				offline_mask_label_->setText(html);
 
-			/* Eats the clicks: nothing on a page whose board is gone works. */
+			/*
+			 * Every kind eats the clicks: nothing under a mask is meant to
+			 * be worked while it is up. The cover that says how full the
+			 * capture is can be clicked away (see eventFilter()) and the
+			 * hand cursor says so; "waiting for trigger" takes the clicks
+			 * too but stays until the trigger fires.
+			 */
+			offline_mask_->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+			if (kind == MaskKind::Capture)
+				offline_mask_->setCursor(Qt::PointingHandCursor);
+			else
+				offline_mask_->unsetCursor();
+
 			offline_mask_->setGeometry(frame->rect());
 			offline_mask_->show();
 			offline_mask_->raise();
@@ -1218,6 +1272,8 @@ namespace pv
 			mask_kind_ = MaskKind::None;
 			mask_busy_ = false;
 			upgrade_mask_up_ = false;
+			capture_mask_timer_.stop();
+			capture_percent_ = -1;
 
 			if (offline_mask_)
 				offline_mask_->hide();
@@ -1276,6 +1332,63 @@ namespace pv
 				.arg(tr("The stored capture is being filtered again"));
 		}
 
+		QString MainBar::busy_mask_text() const
+		{
+			return mask_html(tr("Reinitializing devices"),
+				tr("The board is being re-opened"));
+		}
+
+		QString MainBar::awaiting_trigger_mask_text() const
+		{
+			return mask_html(tr("Waiting for trigger"),
+				tr("The capture starts when the trigger condition is met"));
+		}
+
+		QString MainBar::capture_mask_text(int percent, bool triggered) const
+		{
+			/*
+			 * A capture armed on a trigger says so; one that started
+			 * straight away is just capturing. Same shape as the upgrade
+			 * text either way: the number is the only thing that moves,
+			 * and it is read from a step away.
+			 */
+			const QString title = triggered ? tr("Triggered, capturing")
+				: tr("Capturing");
+
+			if (percent < 0)
+				return mask_html(title, tr("The capture is being filled"));
+
+			return QString("<div style=\"text-align:center;\">"
+				"<span style=\"font-size:14pt;font-weight:600;\">%1</span>"
+				"<br/><br/>"
+				"<span style=\"font-size:28pt;font-weight:600;\">%2%</span>"
+				"<br/><br/>%3</div>").arg(title)
+				.arg(percent)
+				.arg(tr("The capture is being filled"));
+		}
+
+		/*
+		 * How far the capture has got, in percent, or -1 when the page holds
+		 * no count to measure against.
+		 *
+		 * What the segment holds is what has reached the window, the
+		 * pre-trigger samples included: the board was told to take that same
+		 * total, so the number climbs from the first packet after the trigger
+		 * to 100 as the last one comes in.
+		 */
+		int MainBar::capture_mask_percent() const
+		{
+			const uint64_t total = sample_count_value_;
+			if (total == 0)
+				return -1;
+
+			const uint64_t got = session_.get_segment_sample_count(
+				session_.get_highest_segment_id());
+			const uint64_t percent = got * 100 / total;
+
+			return percent > 100 ? 100 : (int)percent;
+		}
+
 		void MainBar::set_filter_rebuild(int percent)
 		{
 			/* Another mask owns the page, and it says something the user has
@@ -1304,8 +1417,13 @@ namespace pv
 
 			/* Not an offline mask: nothing is wrong with the page, and the
 			 * channel dialog this came from has to stay open. */
-			show_mask(MaskKind::Filter, filter_mask_text(percent), nullptr,
-				false);
+			/*
+			 * On the page, not in the view: a rebuild disables updates on the
+			 * views (Session::refilter()), and a cover that is a child of one
+			 * would never be painted.
+			 */
+			show_mask(MaskKind::Filter, filter_mask_text(percent),
+				page_widget_, false);
 
 			/* The rebuild starts on this thread right after the signal
 			 * returns, so the cover has to be on screen before that: an
@@ -1353,6 +1471,133 @@ namespace pv
 				offline_mask_->hide();
 		}
 
+		/*
+		 * The cover a capture wears.
+		 *
+		 * One page has one mask, and these two kinds only take over from each
+		 * other or from nothing: a cover that says the board is gone, is being
+		 * flashed or is re-filtering says something the user has to act on and
+		 * stays where it is.
+		 */
+		/*
+		 * What the cover of a capture lies over: the view alone. Laid over the
+		 * whole page it shaded the bar as well, and the buttons in it - Stop
+		 * among them - were hard to make out while it was up.
+		 */
+		QWidget *MainBar::capture_mask_frame()
+		{
+			pv::views::trace::View *const v = view();
+
+			return v ? static_cast<QWidget *>(v) : page_widget_.data();
+		}
+
+		void MainBar::show_awaiting_trigger_mask()
+		{
+			if (mask_kind_ != MaskKind::None &&
+				mask_kind_ != MaskKind::AwaitTrigger &&
+				mask_kind_ != MaskKind::Capture)
+				return;
+
+			capture_armed_ = true;
+			capture_mask_timer_.stop();
+			capture_percent_ = -1;
+
+			if (mask_kind_ == MaskKind::AwaitTrigger && offline_mask_)
+				return;
+
+			show_mask(MaskKind::AwaitTrigger, awaiting_trigger_mask_text(),
+				capture_mask_frame(), false);
+		}
+
+		void MainBar::show_capturing_mask()
+		{
+			/*
+			 * A capture wears this cover from its first sample on, whether
+			 * it was armed on a trigger or started straight away: the armed
+			 * one goes on from the waiting cover, a plain one starts
+			 * Running with nothing before it. A cover that belongs to
+			 * something else - offline, upgrade, a re-filter, a scan - says
+			 * something the user has to act on and is left where it is.
+			 */
+			if (mask_kind_ != MaskKind::None &&
+				mask_kind_ != MaskKind::AwaitTrigger &&
+				mask_kind_ != MaskKind::Capture)
+				return;
+
+			capture_percent_ = capture_mask_percent();
+
+			if (mask_kind_ == MaskKind::Capture && offline_mask_)
+				offline_mask_label_->setText(capture_mask_text(capture_percent_,
+					capture_armed_));
+			else
+				show_mask(MaskKind::Capture, capture_mask_text(capture_percent_,
+					capture_armed_), capture_mask_frame(), false);
+
+			/*
+			 * The number is the only thing on the cover that moves, and
+			 * nothing tells the bar that the capture has grown: the samples
+			 * come in on the driver's thread. A look every tenth of a second
+			 * is often enough for a number read from a step away.
+			 */
+			if (!capture_mask_timer_.isActive())
+				capture_mask_timer_.start(100);
+		}
+
+		void MainBar::update_capturing_mask()
+		{
+			if (mask_kind_ != MaskKind::Capture || !offline_mask_label_) {
+				capture_mask_timer_.stop();
+				return;
+			}
+
+			const int percent = capture_mask_percent();
+			if (percent == capture_percent_)
+				return;
+
+			capture_percent_ = percent;
+			offline_mask_label_->setText(capture_mask_text(percent, capture_armed_));
+		}
+
+		void MainBar::clear_capture_mask()
+		{
+			capture_mask_timer_.stop();
+			capture_percent_ = -1;
+			capture_armed_ = false;
+
+			if (mask_kind_ != MaskKind::AwaitTrigger &&
+				mask_kind_ != MaskKind::Capture)
+				return;
+
+			mask_kind_ = MaskKind::None;
+
+			/* hide_mask() would also clear the offline flags this mask
+			 * never set - and push the board's settings again. */
+			if (offline_mask_)
+				offline_mask_->hide();
+		}
+
+		/*
+		 * A click on the cover that says how full the capture is sends it
+		 * away: the cover says what the capture is doing, but the trace
+		 * underneath is what the user wants to look at. Only this cover
+		 * goes: "waiting for trigger" takes the click and stays until the
+		 * trigger fires - it is what tells an armed, idle-looking page from
+		 * a stopped one - and the kinds that report a problem (offline,
+		 * upgrade, a scan, a re-filter) stay where they are.
+		 */
+		void MainBar::dismiss_capture_mask()
+		{
+			if (mask_kind_ != MaskKind::Capture)
+				return;
+
+			capture_mask_timer_.stop();
+			capture_percent_ = -1;
+			mask_kind_ = MaskKind::None;
+
+			if (offline_mask_)
+				offline_mask_->hide();
+		}
+
 		void MainBar::set_device_busy(bool busy, QWidget *page)
 		{
 			/* The upgrade owns the mask while it runs: a pass that finds the
@@ -1373,9 +1618,7 @@ namespace pv
 			{
 				/* The mask is what a scan looks like from here: it eats the
 				 * input for as long as it runs, and says why. */
-				show_mask(MaskKind::Busy,
-					mask_html(tr("Reinitializing devices"),
-						tr("The board is being re-opened")), page);
+				show_mask(MaskKind::Busy, busy_mask_text(), page);
 			}
 			else if (offline_mask_)
 			{
@@ -1413,6 +1656,15 @@ namespace pv
 				 * being written, and a pass settling the list has nothing to
 				 * say about that page until the board is back. */
 				if (mask_kind_ == MaskKind::Upgrade)
+					return;
+
+				/* A cover that is not about the board - a capture's own, or
+				 * a rebuild's - is not this call's to take down: the page
+				 * never went offline. */
+				if (!device_offline_ &&
+					(mask_kind_ == MaskKind::AwaitTrigger ||
+					 mask_kind_ == MaskKind::Capture ||
+					 mask_kind_ == MaskKind::Filter))
 					return;
 
 				if (!device_offline_ && !offline_mask_)
@@ -4003,8 +4255,28 @@ namespace pv
 			 */
 			const bool repeat_waiting = session_.is_repeat_acquisition_ &&
 				state == pv::Session::Stopped;
-			set_capture_state(repeat_waiting ?
-				pv::Session::Running : (pv::Session::capture_state)state);
+			const pv::Session::capture_state shown = repeat_waiting ?
+				pv::Session::Running : (pv::Session::capture_state)state;
+
+			set_capture_state(shown);
+
+			/*
+			 * The cover says what the capture is doing: armed and waiting for
+			 * the trigger, then the capture filling up - after the trigger,
+			 * or straight away when the capture has none - and nothing once
+			 * it is over. The gap between the frames of a repeat is none of
+			 * the three - the next frame arms again straight away - so the
+			 * cover is left as it is.
+			 */
+			if (repeat_waiting)
+				return;
+
+			if (shown == pv::Session::AwaitingTrigger)
+				show_awaiting_trigger_mask();
+			else if (shown == pv::Session::Running)
+				show_capturing_mask();
+			else
+				clear_capture_mask();
 		}
 
 		void MainBar::on_sample_count_changed()
@@ -4086,8 +4358,44 @@ namespace pv
 					.arg(needed_gb, 0, 'f', 1)
 					.arg(free_gb, 0, 'f', 1);
 
+			/*
+			 * What the note stands for: the memory figures, and while a
+			 * capture runs the driver's last statistics window - how fast
+			 * the data really arrives, what the trigger match and the
+			 * hand-over to the session cost per MB, and the longest
+			 * silence between two reads. Shown in a popup from the note,
+			 * which is why they can be spelled out here instead of
+			 * squeezed into one line.
+			 */
+			QStringList labels, values;
+			labels << tr("Memory used") << tr("Worst case memory")
+				   << tr("Free memory");
+			values << QString::number(used_gb, 'f', 1) + " GB"
+				   << QString::number(needed_gb, 'f', 1) + " GB"
+				   << QString::number(free_gb, 'f', 1) + " GB";
+
+			const shared_ptr<devices::Device> device = session_.device();
+			if (device && device->device()) {
+				const string stats = device->read_config_str(
+						sigrok::ConfigKey::LINK_STATS);
+				const QStringList parts =
+						QString::fromStdString(stats).split(' ', Qt::KeepEmptyParts);
+
+				if (parts.size() >= 5 && !parts.at(0).isEmpty()) {
+					labels << tr("Measured rate") << tr("Needed rate")
+						   << tr("Trigger") << tr("Data feed")
+						   << tr("Longest gap between reads");
+					values << QString::number(parts.at(0).toDouble(), 'f', 1) + " MB/s"
+						   << QString::number(parts.at(1).toDouble(), 'f', 1) + " MB/s"
+						   << QString::number(parts.at(2).toDouble(), 'f', 2) + " ms/MB"
+						   << QString::number(parts.at(3).toDouble(), 'f', 2) + " ms/MB"
+						   << QString::number(parts.at(4).toDouble(), 'f', 2) + " ms";
+				}
+			}
+
 			trace_view->viewport()->set_memory_note(note,
-				free_bytes > 0.0 && (double)bytes > free_bytes * 0.8);
+				free_bytes > 0.0 && (double)bytes > free_bytes * 0.8,
+				labels, values);
 		}
 
 		void MainBar::on_config_changed()
@@ -4188,6 +4496,21 @@ namespace pv
 			const shared_ptr<devices::Device> device = session_.device();
 
 			if (!device || !device->device()) {
+				set_key_listening(false);
+				return;
+			}
+
+			/*
+			 * Whether the option is there to be set is asked first: a
+			 * device that does not offer it - the demo device has no
+			 * such key - makes libsigrok write "Option 'key_start_stop'
+			 * not available for this device instance." to the log
+			 * before the call fails. The option list answers without a
+			 * word, and the try below still covers a board whose
+			 * firmware refuses the setting.
+			 */
+			if (!device->device()->config_check(sigrok::ConfigKey::KEY_START_STOP,
+					sigrok::Capability::SET)) {
 				set_key_listening(false);
 				return;
 			}
@@ -4499,6 +4822,36 @@ namespace pv
 
 		bool MainBar::eventFilter(QObject *watched, QEvent *event)
 		{
+			/*
+			 * Neither the mouse nor a finger gets past a mask: press and
+			 * release, the double-click, the context menu a right click
+			 * asks for, the wheel, the touchpad's own gestures and the touch
+			 * stream are all eaten, and none of them reaches the view
+			 * below. On the cover that says how full the capture is the
+			 * LEFT button's release - or the end of a touch - takes the
+			 * cover down; the right button only gets eaten, as it does on
+			 * "waiting for trigger", which takes everything and stays
+			 * (dismiss_capture_mask() does not know that kind).
+			 */
+			if (offline_mask_ &&
+				(watched == offline_mask_ || watched == offline_mask_label_) &&
+				(event->type() == QEvent::MouseButtonPress ||
+				 event->type() == QEvent::MouseButtonRelease ||
+				 event->type() == QEvent::MouseButtonDblClick ||
+				 event->type() == QEvent::ContextMenu ||
+				 event->type() == QEvent::Wheel ||
+				 event->type() == QEvent::NativeGesture ||
+				 event->type() == QEvent::TouchBegin ||
+				 event->type() == QEvent::TouchUpdate ||
+				 event->type() == QEvent::TouchEnd ||
+				 event->type() == QEvent::TouchCancel)) {
+				if (event->type() == QEvent::TouchEnd ||
+				    (event->type() == QEvent::MouseButtonRelease &&
+				     static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton))
+					dismiss_capture_mask();
+				return true;
+			}
+
 			if (offline_mask_ && offline_mask_page_ == watched &&
 				event->type() == QEvent::Resize)
 			{
@@ -4868,6 +5221,18 @@ namespace pv
 				add_row(tr("IAP Version"), iapVersion);
 			if (!fpgaVersion.isEmpty())
 				add_row(tr("FPGA Version"), fpgaVersion);
+
+			/*
+			 * What the binary accelerates with and what this computer
+			 * has: the same pair the start-up notice speaks about.
+			 */
+			const pv::util::InstructionSupport simd =
+				pv::util::instruction_support();
+			add_row(tr("Instruction sets (software)"), simd.used.join(", "));
+			add_row(tr("Instruction sets (CPU)"), simd.available.isEmpty() ?
+				QStringLiteral("\u2014") : simd.available.join(", "));
+			if (!simd.missing.isEmpty())
+				add_row(tr("Not supported"), simd.missing.join(", "));
 			text += "</table>";
 
 			pv::util::show_message(this, tr("Version Info"), text,
@@ -5121,7 +5486,7 @@ namespace pv
 				QString("<a href=\"https://oshwhub.com/q2h2\">%1</a>")
 					.arg(MainBar::tr("Modified from: Q2H2"));
 
-			return QString(
+			QString html = QString(
 					   "<b style=\"font-size:15pt\">%1</b><br/>"
 					   "<span style=\"color:#8a8a8e\">%2</span><br/><br/>"
 					   "%3<br/><br/>"
@@ -5132,6 +5497,17 @@ namespace pv
 					   .arg(appName, appVersion,
 							MainBar::tr("Open-source logic analyzer built on sigrok and PulseView"),
 							site_link, repo_link, credit_link);
+
+			/* What the build uses and what this computer supports. */
+			const pv::util::InstructionSupport simd =
+				pv::util::instruction_support();
+			html += "<br/><br/>" +
+				tr("Instruction sets: %1 (software), %2 (CPU)")
+					.arg(simd.used.join(", "), simd.available.join(", "));
+			if (!simd.missing.isEmpty())
+				html += " &bull; " + tr("not supported: %1")
+					.arg(simd.missing.join(", "));
+			return html;
 		}
 
 		void MainBar::on_action_about_triggered()

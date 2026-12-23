@@ -589,6 +589,15 @@ void ViewWidget::keyReleaseEvent(QKeyEvent *event)
 	if ((mouse_point_.x() >= 0) && (mouse_point_.y() >= 0)) // mouse is inside
 		mouse_modifiers_ = event->modifiers();
 	update();
+
+	/*
+	 * A key this widget has no use for is handed on. It arrives accepted, so
+	 * a handler that leaves it alone has to say so; left accepted, it stops
+	 * at this widget - and the platform's back key is turned into "close
+	 * the window" only when nothing on its way took it. With the trace's
+	 * header holding the focus, that was every press of back.
+	 */
+	event->ignore();
 }
 
 void ViewWidget::keyPressEvent(QKeyEvent *event)
@@ -597,6 +606,9 @@ void ViewWidget::keyPressEvent(QKeyEvent *event)
 	if ((mouse_point_.x() >= 0) && (mouse_point_.y() >= 0)) // mouse is inside
 		mouse_modifiers_ = event->modifiers();
 	update();
+
+	/* See keyReleaseEvent(): nothing here used the key, so it goes on. */
+	event->ignore();
 }
 
 void ViewWidget::mouseMoveEvent(QMouseEvent *event)

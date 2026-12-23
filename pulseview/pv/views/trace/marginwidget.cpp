@@ -87,14 +87,21 @@ void MarginWidget::keyPressEvent(QKeyEvent *event)
 {
 	assert(event);
 
-	if (event->key() == Qt::Key_Delete) {
+	const bool remove = event->key() == Qt::Key_Delete;
+
+	if (remove) {
 		const auto items = this->items();
 		for (auto &i : items)
 			if (i->selected())
 				i->delete_pressed();
 	}
 
-    ViewWidget::keyPressEvent(event);
+	/* Brings the modifiers up to date and, for every key that was not used
+	 * here, leaves the key to travel on - see ViewWidget::keyPressEvent(). */
+	ViewWidget::keyPressEvent(event);
+
+	if (remove)
+		event->accept();
 }
 
 void MarginWidget::on_popup_closed()

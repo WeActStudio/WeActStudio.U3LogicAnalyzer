@@ -1824,6 +1824,17 @@ bool View::eventFilter(QObject *object, QEvent *event)
 	} else if (type == QEvent::MouseButtonPress) {
 		grabbed_widget_ = nullptr;
 		const QMouseEvent *const mouse_event = (QMouseEvent*)event;
+		/*
+		 * A click on the memory note opens what is behind it: the driver's
+		 * last statistics window and the memory figures. It is not a click into
+		 * the trace.
+		 */
+		if ((object == viewport_) && (mouse_event->button() & Qt::LeftButton) &&
+				viewport_->memory_note_contains(mouse_event->pos())) {
+			viewport_->show_memory_note_popup();
+			return true;
+		}
+
 		if ((object == viewport_) && (mouse_event->button() & Qt::LeftButton)) {
 			// Send event to all trace tree items
 			const vector<shared_ptr<TraceTreeItem>> trace_tree_items(

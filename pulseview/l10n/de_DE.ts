@@ -263,6 +263,11 @@ The acquisition was stopped. The data captured before that may be incomplete or 
 Die Aufnahme wurde gestoppt. Die bis dahin erfassten Daten sind möglicherweise unvollständig oder falsch. Versuchen Sie eine niedrigere Abtastrate, weniger Kanäle oder einen anderen USB-Anschluss.</translation>
     </message>
     <message>
+        <location filename="../pv/mainwindow.cpp" line="3974"/>
+        <source>Measured delivery: %1 MB/s.</source>
+        <translation>Gemessene Übertragungsrate: %1 MB/s.</translation>
+    </message>
+    <message>
         <location filename="../pv/mainwindow.cpp" line="2803"/>
         <location filename="../pv/mainwindow.cpp" line="3435"/>
         <source>This session contains unsaved data. Close anyway?</source>
@@ -368,6 +373,26 @@ Die Aufnahme wurde gestoppt. Die bis dahin erfassten Daten sind möglicherweise 
         <location filename="../pv/mainwindow.cpp" line="1215"/>
         <source>Export Only the Capture to a New Session</source>
         <translation>Nur die Aufnahme in eine neue Sitzung exportieren</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Instruction Set Support</source>
+        <translation>Unterstützung für Befehlssätze</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>This computer does not support instruction sets the software uses: %1</source>
+        <translation>Dieser Computer unterstützt vom Programm verwendete Befehlssätze nicht: %1</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>The software uses %1 for its accelerated paths. Without the missing sets it falls back to the slower generic code, so the highest sample rate (16 channels at 200 MHz) may not be sustained.</source>
+        <translation>Die Software nutzt %1 für ihre beschleunigten Pfade. Ohne die fehlenden Sätze wird auf den langsameren generischen Code zurückgegriffen; die höchste Abtastrate (16 Kanäle bei 200 MHz) kann dann möglicherweise nicht gehalten werden.</translation>
+    </message>
+    <message>
+        <location filename="../pv/mainwindow.cpp"/>
+        <source>Do not show this again</source>
+        <translation>Nicht mehr anzeigen</translation>
     </message>
 </context>
 <context>
@@ -1678,6 +1703,39 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
 <context>
     <name>pv::toolbars::MainBar</name>
     <message>
+        <source>Memory used</source>
+        <translation>Belegter Speicher</translation>
+    </message>
+    <message>
+        <source>Worst case memory</source>
+        <translation>Worst Case</translation>
+    </message>
+    <message>
+        <source>Free memory</source>
+        <translation>Frei</translation>
+    </message>
+    <message>
+        <source>Measured rate</source>
+        <translation>Gemessene Rate</translation>
+    </message>
+    <message>
+        <source>Needed rate</source>
+        <translation>Benötigte Rate</translation>
+    </message>
+    <message>
+        <source>Data feed</source>
+        <translation>Daten</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Trigger</source>
+        <translation>Trigger</translation>
+    </message>
+    <message>
+        <source>Longest gap between reads</source>
+        <translation>Längste Pause zwischen Lesen</translation>
+    </message>
+    <message>
         <source>Now %1 GB, worst case %2 GB</source>
         <translation>Jetzt %1 GB, schlimmstenfalls %2 GB</translation>
     </message>
@@ -1721,6 +1779,31 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <location filename="../pv/toolbars/mainbar.cpp"/>
         <source>The stored capture is being filtered again</source>
         <translation>Die gespeicherte Aufzeichnung wird erneut gefiltert</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Waiting for trigger</source>
+        <translation>Warten auf Trigger</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture starts when the trigger condition is met</source>
+        <translation>Die Aufnahme startet, sobald die Triggerbedingung erfüllt ist</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Triggered, capturing</source>
+        <translation>Ausgelöst, Aufnahme läuft</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Capturing</source>
+        <translation>Aufnahme läuft</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>The capture is being filled</source>
+        <translation>Die Aufnahme wird gefüllt</translation>
     </message>
     <message>
         <location filename="../pv/toolbars/mainbar.cpp" line="959"/>
@@ -2219,6 +2302,31 @@ Bitte überprüfen Sie die Verbindung und die Firmware Datei.</translation>
         <location filename="../pv/toolbars/mainbar.cpp" line="4539"/>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (software)</source>
+        <translation>Befehlssätze (Software)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets (CPU)</source>
+        <translation>Befehlssätze (CPU)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Not supported</source>
+        <translation>Nicht unterstützt</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>Instruction sets: %1 (software), %2 (CPU)</source>
+        <translation>Befehlssätze: %1 (Software), %2 (CPU)</translation>
+    </message>
+    <message>
+        <location filename="../pv/toolbars/mainbar.cpp"/>
+        <source>not supported: %1</source>
+        <translation>nicht unterstützt: %1</translation>
     </message>
 </context>
 <context>

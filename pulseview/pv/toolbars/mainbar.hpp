@@ -206,6 +206,10 @@ public:
 	 */
 	void set_filter_rebuild(int percent);
 	void clear_filter_rebuild();
+	/* The page this bar sits on, handed in by the window when the view is
+	 * built: a session lives in a tab, so window() would be the whole
+	 * program, and the capture's cover is laid over this page alone. */
+	void set_page_widget(QWidget *page) { page_widget_ = page; }
 	void set_upgrade_progress(int percent);
 	bool is_device_offline() const;
 	/* The board of this page is off the bus on purpose: a running upgrade has
@@ -357,11 +361,15 @@ private:	void update_device_config_widgets();
 
 	/* What the mask is there for: one page has one, and the three callers
 	 * must not take each other's down. */
-	enum class MaskKind { None, Offline, Busy, Initializing, Upgrade, Filter };
+	enum class MaskKind { None, Offline, Busy, Initializing, Upgrade,
+		AwaitTrigger, Capture, Filter };
 	QString offline_mask_text() const;
 	QString initializing_mask_text() const;
 	QString upgrade_mask_text(int percent) const;
 	QString filter_mask_text(int percent) const;
+	QString awaiting_trigger_mask_text() const;
+	QString busy_mask_text() const;
+	QString capture_mask_text(int percent, bool triggered) const;
 	/* The two ways the mask is put up and taken down - nothing else touches
 	 * the widget, so a mask cannot be left standing by a state that another
 	 * caller has since overwritten. An offline mask is the default: it also
@@ -389,6 +397,27 @@ private:	void update_device_config_widgets();
 	 * dismissal from one this cover has already been replaced for. */
 	QElapsedTimer filter_shown_;
 	int filter_token_ = 0;
+	/*
+	 * The cover a capture wears: armed and waiting for the trigger, then
+	 * the capture filling up - after a trigger, or straight away for a
+	 * capture that has none. The waiting one eats the clicks and stays
+	 * until the trigger fires; the filling one is a sign and not a lid: a
+	 * click sends it away, so the trace under it can be looked at while the
+	 * capture goes on.
+	 */
+	void show_awaiting_trigger_mask();
+	void show_capturing_mask();
+	void update_capturing_mask();
+	void clear_capture_mask();
+	void dismiss_capture_mask();
+	int capture_mask_percent() const;
+	QWidget *capture_mask_frame();
+	QTimer capture_mask_timer_;
+	int capture_percent_ = -1;
+	/* This capture was armed on a trigger: it says so on the filling
+	 * cover. Cleared when the capture ends. */
+	bool capture_armed_ = false;
+	QPointer<QWidget> page_widget_;
 	bool device_offline_ = false;
 	void renew_samplecount_samplerate(uint64_t samplerate,uint64_t samplerate_max);
 	void get_decoder_list_default(QString decoder_name);

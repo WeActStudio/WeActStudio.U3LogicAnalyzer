@@ -14,6 +14,7 @@
 #include <QPropertyAnimation>
 #include <QRegion>
 #include <QScreen>
+#include <QTimer>
 #include <QVariant>
 #include <QVariantAnimation>
 #include <QWidget>
@@ -298,6 +299,33 @@ private:
     {
         stopAnimation( popup );
 
+#ifdef Q_OS_ANDROID
+        /*
+         * On Android the unfold is carried by the pop-up window itself: its
+         * height is stepped from a single pixel to the full list frame by
+         * frame. Every step resizes a window, the platform lays its surface
+         * out again, and the list is seen to blink - blank, back, blank -
+         * several times before it settles.
+         *
+         * The list is shown in one piece instead. The one thing the unfold
+         * still does that is needed is the guard on the input: the release
+         * belonging to the press that opened the list can be delivered while
+         * showPopup() is still on the stack - before the container starts
+         * ignoring it - and that release closes the list at once. The guard
+         * is held until the current event has been dealt with, then let go.
+         */
+        if ( !m_isOpening )
+        {
+            m_isOpening = true;
+            installApplicationEventFilter();
+            QTimer::singleShot( 0, this, [ this ]()
+            {
+                m_isOpening = false;
+                removeApplicationEventFilter();
+            } );
+        }
+        return;
+#else
         if ( !beginPopupAnimation( popup ) )
         {
             return;
@@ -305,6 +333,7 @@ private:
 
         installApplicationEventFilter();
         startPopupAnimation( popup );
+#endif
     }
 
     bool beginPopupAnimation( QWidget* popup )

@@ -150,12 +150,17 @@ void Header::keyPressEvent(QKeyEvent *event)
 {
 	assert(event);
 
+	/* Updates the modifiers and gives up the key unless it was used: the
+	 * two shortcuts below take it back when one of them is the one. */
 	MarginWidget::keyPressEvent(event);
 
-	if (event->key() == Qt::Key_G && event->modifiers() == Qt::ControlModifier)
+	if (event->key() == Qt::Key_G && event->modifiers() == Qt::ControlModifier) {
 		on_group();
-	else if (event->key() == Qt::Key_U && event->modifiers() == Qt::ControlModifier)
+		event->accept();
+	} else if (event->key() == Qt::Key_U && event->modifiers() == Qt::ControlModifier) {
 		on_ungroup();
+		event->accept();
+	}
 }
 
 void Header::on_group()

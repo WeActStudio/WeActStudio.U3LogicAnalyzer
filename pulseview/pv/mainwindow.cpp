@@ -43,6 +43,8 @@
 #include <QDockWidget>
 #include <QFile>
 #include <QFontMetrics>
+#include <QScreen>
+#include <QFormLayout>
 #include <QPainter>
 #include <QProgressBar>
 #include <QProgressDialog>
@@ -62,6 +64,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QCheckBox>
 #include <QSettings>
 #include <QShortcut>
 #include <QWidget>
@@ -87,6 +90,7 @@
 #include "toolbars/mainbar.hpp"
 #include "platform_hooks.hpp"
 #include "widgets/devicetoolbutton.hpp"
+#include "widgets/popup.hpp"
 #include "storesession.hpp"
 #include "shortcuts.hpp"
 #include "data/decodesignal.hpp"
@@ -268,6 +272,33 @@ bool MainWindow::checkSystemRequirements()
 		return (dialog.exec() == QDialog::Accepted);
 	}
 	return true;
+}
+
+void MainWindow::checkInstructionSupport(QWidget *parent)
+{
+	GlobalSettings settings;
+	if (settings.value(GlobalSettings::Key_General_NoInstructionNotice).toBool())
+		return;
+
+	const pv::util::InstructionSupport is = pv::util::instruction_support();
+	if (is.missing.isEmpty())
+		return;
+
+	QMessageBox box(parent);
+	box.setIcon(QMessageBox::Information);
+	box.setWindowTitle(tr("Instruction Set Support"));
+	box.setText(tr("This computer does not support instruction sets the software uses: %1")
+		.arg(is.missing.join(", ")));
+	box.setInformativeText(tr("The software uses %1 for its accelerated paths. "
+		"Without the missing sets it falls back to the slower generic code, "
+		"so the highest sample rate (16 channels at 200 MHz) may not be "
+		"sustained.").arg(is.used.join(", ")));
+	QCheckBox *never = new QCheckBox(tr("Do not show this again"));
+	box.setCheckBox(never);
+	box.setStandardButtons(QMessageBox::Ok);
+	box.exec();
+	if (never->isChecked())
+		settings.setValue(GlobalSettings::Key_General_NoInstructionNotice, true);
 }
 
 bool MainWindow::checkUdevRules()
@@ -801,6 +832,10 @@ shared_ptr<views::ViewBase> MainWindow::add_view(views::ViewType type,
 		if (!main_bar) {
 			/* Initial view, create the main bar */
 			main_bar = make_shared<MainBar>(session, this, tv);
+			/* The cover a capture wears is laid over this page and not over
+			 * the program: a session lives in a tab, and its bar would
+			 * otherwise find only the whole window above it. */
+			main_bar->set_page_widget(main_window);
 			dock_main->addToolBar(main_bar.get());
 			main_bar->setMovable(false);
 			pv::platform::place_bars(dock_main);
@@ -1049,8 +1084,8 @@ shared_ptr<Session> MainWindow::add_session()
 	 * Queued on purpose: the signal comes from the datafeed thread, and a
 	 * capture must not be stopped from inside the feed callback.
 	 */
-	connect(session.get(), SIGNAL(sample_rate_too_low(qulonglong, qulonglong)),
-		this, SLOT(on_sample_rate_too_low(qulonglong, qulonglong)),
+	connect(session.get(), &Session::sample_rate_too_low,
+		this, &MainWindow::on_sample_rate_too_low,
 		Qt::QueuedConnection);
 
 	sessions_.push_back(session);
@@ -3666,6 +3701,8 @@ void MainWindow::setup_ui()
 	session_selector_.tabBar()->installEventFilter(this);
 	connect(session_selector_.tabBar(), &QTabBar::tabBarDoubleClicked,
 		this, &MainWindow::on_tab_double_clicked);
+	connect(session_selector_.tabBar(), &QTabBar::tabBarClicked,
+		this, &MainWindow::on_tab_clicked);
 
 	connect(static_cast<QApplication *>(QCoreApplication::instance()),
 		SIGNAL(focusChanged(QWidget*, QWidget*)),
@@ -3890,7 +3927,8 @@ static QString format_sample_rate(qulonglong rate)
  * samples, and that leaves no trace in the waveform, so the user has to be
  * told instead of being shown a capture that looks complete.
  */
-void MainWindow::on_sample_rate_too_low(qulonglong configured, qulonglong reason)
+void MainWindow::on_sample_rate_too_low(qulonglong configured, qulonglong reason,
+	qulonglong delivered)
 {
 	Session *session = qobject_cast<Session *>(sender());
 	if (session) {
@@ -3940,8 +3978,44 @@ void MainWindow::on_sample_rate_too_low(qulonglong configured, qulonglong reason
 	const QString identity = (session && session->device()) ?
 		widgets::DeviceToolButton::device_identity(session->device()) :
 		QString();
+
+	/*
+	 * What the driver's last statistics window says about the run: how
+	 * fast the data really came (MB/s), how fast the configured rate
+	 * asks for (MB/s) and how long the application took over each MB it
+	 * got (ms/MB). Both back ends of the board keep these numbers - the
+	 * libusb one (Android, Linux, macOS) and the vendor one (Windows) -
+	 * so what the message below says about the cause is the same on
+	 * every platform. (The window's last number, the longest gap between
+	 * two reads, is shown beside the memory note, not in this message.)
+	 */
+	bool have_stats = false;
+	double measured_mbs = 0.0;
+	double needed_mbs = 0.0;
+	double feed_ms_per_mb = 0.0;
+	if (session && session->device()) {
+		const string stats = session->device()->read_config_str(
+			sigrok::ConfigKey::LINK_STATS);
+		const QStringList parts = QString::fromStdString(stats)
+			.split(QLatin1Char(' '), Qt::KeepEmptyParts);
+		if (parts.size() >= 4) {
+			bool measured_ok = false;
+			bool needed_ok = false;
+			const double measured = parts.at(0).toDouble(&measured_ok);
+			const double needed = parts.at(1).toDouble(&needed_ok);
+
+			if (measured_ok && needed_ok && needed > 0.0) {
+				have_stats = true;
+				measured_mbs = measured;
+				needed_mbs = needed;
+				feed_ms_per_mb = parts.at(3).toDouble();
+			}
+		}
+	}
+
 	QTimer::singleShot(LinkStopWarnDelayMs, this,
-		[this, stopped, identity, configured]() {
+		[this, stopped, identity, configured, delivered, have_stats,
+			measured_mbs, needed_mbs, feed_ms_per_mb]() {
 		link_stop_message_visible_ = false;
 		if (!stopped || !stopped->main_bar())
 			return;
@@ -3969,13 +4043,65 @@ void MainWindow::on_sample_rate_too_low(qulonglong configured, qulonglong reason
 			return;
 		}
 
-		show_session_error(tr("Device stopped sending data"),
-			tr("The device stopped sending samples before the capture was due to "
-			   "end, usually because the USB link cannot sustain the configured %1.\n\n"
-			   "The acquisition was stopped. The data captured before that may "
-			   "be incomplete or wrong. Try a lower sample rate, fewer "
-			   "channels, or another USB port.")
-				.arg(format_sample_rate(configured)), this);
+		/*
+		 * Why the data stopped, from the numbers the driver kept: what
+		 * came through against what the rate needs, and the time the
+		 * application spent per MB against the time in which one MB
+		 * arrives.
+		 *
+		 *  - Less came through than the rate needs: the rate was never
+		 *    taken in at full speed - the USB link (cable or port) is too
+		 *    slow for it, or the application cannot keep up with the data.
+		 *
+		 *  - The rate came through, but the application spends longer on
+		 *    a MB than a MB takes to arrive: the application is the one
+		 *    that cannot keep up - decoding, drawing, memory.
+		 *
+		 * Without those numbers the message says what it always said.
+		 */
+		const QString rate = format_sample_rate(configured);
+		const double budget_ms_per_mb =
+			needed_mbs > 0.0 ? 1000.0 / needed_mbs : 0.0;
+
+		QString message;
+		if (have_stats && measured_mbs < needed_mbs * 0.9) {
+			message = tr("The device stopped sending samples before the capture was due to "
+				"end. Measured delivery %1 MB/s, required for the configured %2: "
+				"%3 MB/s. The USB link (cable or port) cannot sustain the rate, "
+				"or the application cannot process the data fast enough.\n\n"
+				"The acquisition was stopped. The data captured before that may be "
+				"incomplete or wrong. Try a lower sample rate, fewer channels, or "
+				"another USB port.")
+				.arg(QString::number(measured_mbs, 'f', 1))
+				.arg(rate)
+				.arg(QString::number(needed_mbs, 'f', 1));
+		} else if (have_stats && feed_ms_per_mb > budget_ms_per_mb) {
+			message = tr("The device stopped sending samples before the capture was due to "
+				"end. The link sustained the configured %1: measured %2 MB/s, required "
+				"%3 MB/s. The application took %4 ms to process each MB, while one MB "
+				"arrives every %5 ms, so the application could not keep up with the "
+				"data.\n\n"
+				"The acquisition was stopped. The data captured before that may be "
+				"incomplete or wrong. Try a lower sample rate, fewer channels, or "
+				"close other applications while capturing.")
+				.arg(rate)
+				.arg(QString::number(measured_mbs, 'f', 1))
+				.arg(QString::number(needed_mbs, 'f', 1))
+				.arg(QString::number(feed_ms_per_mb, 'f', 1))
+				.arg(QString::number(budget_ms_per_mb, 'f', 1));
+		} else {
+			message = tr("The device stopped sending samples before the capture was due to "
+				"end, usually because the USB link cannot sustain the configured %1.\n\n"
+				"The acquisition was stopped. The data captured before that may "
+				"be incomplete or wrong. Try a lower sample rate, fewer "
+				"channels, or another USB port.")
+				.arg(rate);
+			if (delivered > 0) {
+				message += "\n\n" + tr("Measured delivery: %1 MB/s.")
+					.arg(QString::number((double)delivered / 1e6, 'f', 1));
+			}
+		}
+		show_session_error(tr("Device stopped sending data"), message, this);
 	});
 }
 
@@ -4564,49 +4690,12 @@ void MainWindow::update_session_tabs()
 			max_width - (want_copy ? 14 : 0) - (want_close ? 14 : 0);
 
 		/* Long names - device, decoder and time - would push the strip
-		 * across the window; the whole of it stays in the tool tip, with
-		 * what the page holds underneath: a name of a board and a time
-		 * says little about which of two such pages is which. */
+		 * across the window. The whole name, and what the page holds
+		 * underneath it, is in the bubble a click on the tab opens (see
+		 * on_tab_clicked): a name of a board and a time says little
+		 * about which of two such pages is which. */
 		session_selector_.setTabText(i,
 			fm.elidedText(full, Qt::ElideMiddle, name_width));
-
-		QString tip = full;
-		if (session) {
-			const shared_ptr<devices::Device> device = session->device();
-			const shared_ptr<sigrok::Device> sr_dev =
-				device ? device->device() : nullptr;
-
-			if (session->using_file_device()) {
-				tip += QString("\n") + tr("Shows a session file");
-			} else if (sr_dev) {
-				/* Which board, and where it sits: two boards of one model
-				 * differ in nothing else, and the port is what a replug
-				 * leaves alone. */
-				const string port = sr_dev->connection_id();
-				if (!port.empty())
-					tip += QString("\n") + tr("Port: %1").arg(
-						QString::fromStdString(port));
-
-				const string board = sr_dev->model();
-				if (!board.empty())
-					tip += QString("\n") + tr("Board: %1").arg(
-						QString::fromStdString(board));
-
-				const string serial = sr_dev->serial_number();
-				if (!serial.empty())
-					tip += QString("\n") + tr("SN: %1").arg(
-						QString::fromStdString(serial));
-			}
-
-			int decoders = 0;
-			for (const shared_ptr<data::SignalBase> &sig : session->signalbases())
-				if (dynamic_pointer_cast<data::DecodeSignal>(sig))
-					decoders++;
-
-			if (decoders > 0)
-				tip += QString("\n") + tr("Decoders: %1").arg(decoders);
-		}
-		session_selector_.setTabToolTip(i, tip);
 
 		/*
 		 * One widget on the right of the tab: the copy button while the
@@ -4694,6 +4783,225 @@ void MainWindow::update_session_tabs()
 	}
 
 	pv::platform::update_session_strip(&session_selector_);
+}
+
+/*
+ * What the tab of a page says about the page, one line per fact: the name
+ * it carries, where the board sits and which one it is - or that the page
+ * shows a file - and how many decoders the page holds.
+ */
+QStringList MainWindow::session_tab_lines(const shared_ptr<Session> &session) const
+{
+	QStringList lines;
+	if (!session)
+		return lines;
+
+	lines << session->name();
+
+	const shared_ptr<devices::Device> device = session->device();
+	const shared_ptr<sigrok::Device> sr_dev =
+		device ? device->device() : nullptr;
+
+	if (session->using_file_device()) {
+		lines << tr("Shows a session file");
+	} else if (sr_dev) {
+		/* Which board, and where it sits: two boards of one model differ
+		 * in nothing else, and the port is what a replug leaves alone. */
+		const string port = sr_dev->connection_id();
+		if (!port.empty())
+			lines << tr("Port: %1").arg(QString::fromStdString(port));
+
+		const string board = sr_dev->model();
+		if (!board.empty())
+			lines << tr("Board: %1").arg(QString::fromStdString(board));
+
+		const string serial = sr_dev->serial_number();
+		if (!serial.empty())
+			lines << tr("SN: %1").arg(QString::fromStdString(serial));
+	}
+
+	int decoders = 0;
+	for (const shared_ptr<data::SignalBase> &sig : session->signalbases())
+		if (dynamic_pointer_cast<data::DecodeSignal>(sig))
+			decoders++;
+
+	if (decoders > 0)
+		lines << tr("Decoders: %1").arg(decoders);
+
+	return lines;
+}
+
+void MainWindow::on_tab_clicked(int index)
+{
+	QTabBar *const bar = session_selector_.tabBar();
+
+	/*
+	 * A click on the tab of another page is the click that brings that
+	 * page to the front: the bar switches to it right after this signal.
+	 * Only the page already in front is asked about.
+	 */
+	if (index < 0 || index != bar->currentIndex())
+		return;
+
+	const shared_ptr<Session> session = get_tab_session(index);
+	if (!session)
+		return;
+
+	/*
+	 * A page that was exported into is renamed with a double click on its
+	 * tab. A bubble would be in the way of the second click - a click
+	 * outside a bubble puts the bubble away and does nothing else - so
+	 * for such a page the bubble waits until the time of a double click
+	 * has passed.
+	 */
+	if (session->is_snapshot()) {
+		QTimer::singleShot(QApplication::doubleClickInterval(), this,
+			[this, index, session]() {
+				if (tab_rename_edit_)
+					return;
+				/*
+				 * The strip may have moved under the index while the
+				 * bubble waited: the page that was clicked is the one
+				 * asked about, not whatever tab sits at index now.
+				 */
+				if (get_tab_session(index) != session)
+					return;
+				show_session_info_popup(index);
+			});
+		return;
+	}
+
+	show_session_info_popup(index);
+}
+
+/*
+ * The bubble a click on the tab of the page in front opens: what the page
+ * is on and what it holds, in the form the note of the memory figures uses.
+ *
+ * A tool tip waits for a pointer to rest over the tab, and a finger has no
+ * pointer to rest: on the phone the same words came up only after the tab
+ * had been held for a moment, and went away with the next movement. The
+ * click is the gesture a finger has; the bubble stays until a click
+ * outside it puts it away.
+ */
+void MainWindow::show_session_info_popup(int index)
+{
+	using pv::widgets::Popup;
+
+	const shared_ptr<Session> session = get_tab_session(index);
+	if (!session)
+		return;
+
+	QTabBar *const bar = session_selector_.tabBar();
+
+	/* One bubble at a time: a second click replaces the first. */
+	const QList<Popup *> open = bar->findChildren<Popup *>(QString(),
+		Qt::FindDirectChildrenOnly);
+	for (Popup *old : open)
+		old->close();
+
+	Popup *const popup = new Popup(bar);
+
+	/*
+	 * The bubble hangs where its point is. Android adds the inset of the
+	 * system bars on that side to the margins of a window, and the left
+	 * inset (30 px here) went on top of the bubble's own margin: the form
+	 * was handed 30 px less than it asked for, the value column was
+	 * squeezed and the device name lost its last letters. The dialogs turn
+	 * the insets off the same way.
+	 */
+	popup->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+
+	const QRect tab = bar->tabRect(index);
+	popup->set_position(bar->mapToGlobal(QPoint(tab.center().x(), tab.top())),
+		Popup::Top);
+
+	const QStringList lines = session_tab_lines(session);
+
+	/*
+	 * Wide enough for the longest line, with room to spare. The text on
+	 * the phone is drawn through the screen scale, which is not a whole
+	 * number, and a width taken from the size hints alone leaves the end
+	 * of a value outside its label - a device name came out as "emo
+	 * device". A line that does not fit the screen even so - a long board
+	 * name - is wrapped rather than cut off.
+	 */
+	const QFontMetrics metrics(popup->font());
+	const QMargins frame = popup->contentsMargins();
+	const QScreen *const screen = bar->screen();
+	const int gap = metrics.horizontalAdvance(QLatin1String("  "));
+	const int cap = screen ? screen->availableGeometry().width() * 9 / 10 : 1200;
+	const int room = qMax(200, cap - frame.left() - frame.right() - gap * 4);
+
+	QFormLayout *const form = new QFormLayout();
+	form->setSizeConstraint(QLayout::SetMinAndMaxSize);
+
+	for (int i = 0; i < lines.size(); i++) {
+		const QString line = lines.at(i);
+
+		/*
+		 * The name stands over the facts; a fact is written as "name:
+		 * value" and goes into two cells, the value on the right, the way
+		 * the memory figures are laid out. A line without the colon -
+		 * "shows a session file" - is a cell of its own.
+		 */
+		int colon = line.indexOf(QStringLiteral("\uFF1A"));
+		if (colon < 0)
+			colon = line.indexOf(QLatin1Char(':'));
+
+		if (i == 0 || colon <= 0) {
+			const int w = metrics.horizontalAdvance(line);
+			QLabel *const whole = new QLabel(line, popup);
+			if (w > room) {
+				whole->setWordWrap(true);
+				whole->setFixedWidth(room);
+			} else {
+				whole->setMinimumWidth(w + gap);
+			}
+			form->addRow(whole);
+			continue;
+		}
+
+		const QString name = line.left(colon).trimmed();
+		const QString text = line.mid(colon + 1).trimmed();
+		const int w = metrics.horizontalAdvance(name) + gap
+			+ metrics.horizontalAdvance(text);
+
+		QLabel *const label = new QLabel(name, popup);
+		QLabel *const value = new QLabel(text, popup);
+		value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		if (w > room) {
+			value->setWordWrap(true);
+			value->setFixedWidth(qMax(40, room
+				- metrics.horizontalAdvance(name) - gap));
+		} else {
+			/*
+			 * The width the text takes, told to the labels: a label laid
+			 * out narrower than its own text cuts the end off it. The
+			 * metrics of the phone's font run a little short of what is
+			 * painted - the last letter of a value sat outside the bubble
+			 * - so a glyph of slack goes on top.
+			 */
+			label->setMinimumWidth(metrics.horizontalAdvance(name) + gap);
+			value->setMinimumWidth(metrics.horizontalAdvance(text)
+				+ gap + metrics.height());
+		}
+		form->addRow(label, value);
+	}
+
+	/*
+	 * The size is the layout's own: every label has been given at least the
+	 * width of its words, and the form adds its spacing and its margins
+	 * around them. A minimum told to the window beside that only fights
+	 * the layout - it was set wider than the form could fill, the value
+	 * column was squeezed back under its words and the end of the device
+	 * name disappeared once more.
+	 */
+	popup->setLayout(form);
+
+	connect(popup, SIGNAL(closed()), popup, SLOT(deleteLater()));
+	popup->show();
 }
 
 void MainWindow::on_open_file_requested(QString file_name)

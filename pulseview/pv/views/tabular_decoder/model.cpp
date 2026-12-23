@@ -449,8 +449,8 @@ void AnnotationCollectionModel::set_signal_and_segment(data::DecodeSignal* signa
 		dataset_ = nullptr;
 		signal_ = nullptr;
 
-		dataChanged(QModelIndex(), QModelIndex());
 		layoutChanged();
+		dataChanged(QModelIndex(), QModelIndex());
 		return;
 	}
 
@@ -471,12 +471,15 @@ void AnnotationCollectionModel::set_signal_and_segment(data::DecodeSignal* signa
 	dataset_ = &all_annotations_without_hidden_;
 
 	if (!dataset_ || dataset_->empty()) {
-		// An empty set is a change like any other: without telling the
-		// view, it keeps showing what the previous segment held.
-		if ((prev_segment_ != current_segment) || (prev_last_row_ != 0)) {
-			dataChanged(QModelIndex(), QModelIndex());
-			layoutChanged();
-		}
+		/*
+		 * An empty set is a change like any other: without telling the
+		 * view, it keeps showing what the previous segment held. The
+		 * layout change announced at the top is closed on every path
+		 * through here - a layoutAboutToBeChanged() left unanswered
+		 * leaves the persistent indexes of the views half-way.
+		 */
+		layoutChanged();
+		dataChanged(QModelIndex(), QModelIndex());
 
 		prev_segment_ = current_segment;
 		prev_last_row_ = 0;
@@ -485,16 +488,36 @@ void AnnotationCollectionModel::set_signal_and_segment(data::DecodeSignal* signa
 
 	const size_t new_row_count = dataset_->size() - 1;
 
-	// Force the view associated with this model to update when the segment changes
+	/*
+	 * The layout changes first, and only then are the rows said to have new
+	 * data. The proxy model the table sits behind keeps a mapping of the
+	 * rows it was told about, and it is the layout change that lets it
+	 * rebuild that mapping for the rows the model has now - the annotations
+	 * of a capture arrive a few at a time, and the rows grow with them.
+	 * dataChanged() for a row the proxy does not know yet is out of range
+	 * for it, and it says so: "invalid range in dataChanged() reported by
+	 * source model". After the layout change the rows exist for the proxy,
+	 * and the dataChanged() reaches the view as the update it was meant to
+	 * be.
+	 *
+	 * The update itself is forced: the layout change alone does not make
+	 * the view read the cells again.
+	 *
+	 * Every path closes the layout change announced at the top, the one
+	 * that has nothing to say included: layoutAboutToBeChanged() and
+	 * layoutChanged() come in pairs.
+	 */
 	if (prev_segment_ != current_segment) {
-		dataChanged(index(0, 0), index(new_row_count, 0));
+		// Force the view associated with this model to update when the segment changes
 		layoutChanged();
-	} else {
+		dataChanged(index(0, 0), index(new_row_count, 0));
+	} else if (prev_last_row_ < new_row_count) {
 		// Force the view associated with this model to update when we have more annotations
-		if (prev_last_row_ < new_row_count) {
-			dataChanged(index(prev_last_row_, 0), index(new_row_count, 0));
-			layoutChanged();
-		}
+		layoutChanged();
+		dataChanged(index(prev_last_row_, 0), index(new_row_count, 0));
+	} else {
+		// Same segment, no new rows: close the layout change, say nothing else.
+		layoutChanged();
 	}
 
 	prev_segment_ = current_segment;
@@ -570,12 +593,15 @@ void AnnotationCollectionModel::on_annotation_visibility_changed()
 
 	update_annotations_without_hidden();
 
-	if (dataset_)
+	/* As in set_signal_and_segment(): the layout change tells the proxy
+	 * model how many rows there are now, and the dataChanged() that follows
+	 * it is then in range for the rows the proxy knows. */
+	layoutChanged();
+
+	if (dataset_ && !dataset_->empty())
 		dataChanged(index(0, 0), index(dataset_->size() - 1, 0));
 	else
 		dataChanged(QModelIndex(), QModelIndex());
-
-	layoutChanged();
 }
 
 } // namespace tabular_decoder

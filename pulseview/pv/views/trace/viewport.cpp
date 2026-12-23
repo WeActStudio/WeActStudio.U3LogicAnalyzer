@@ -34,6 +34,10 @@
 
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QFormLayout>
+#include <QLabel>
+#include <QStringList>
+#include "pv/widgets/popup.hpp"
 #include <QNativeGestureEvent>
 #include <QScreen>
 #include <QWindow>
@@ -529,13 +533,7 @@ void Viewport::paintEvent(QPaintEvent*)
             : (settings.current_theme_is_dark() ? QColor(0xB4, 0xB4, 0xB4)
                                                 : QColor(0x60, 0x60, 0x60)));
 
-        const QFontMetrics metrics(note_font);
-        const int note_width = metrics.boundingRect(memory_note_).width();
-        const int note_height = metrics.height();
-
-        p.drawText(QRect(width() - note_width - 8,
-                         height() - note_height - 5,
-                         note_width, note_height),
+        p.drawText(memory_note_geometry(),
                    Qt::AlignRight | Qt::AlignVCenter, memory_note_);
     }
 
@@ -554,14 +552,123 @@ void Viewport::mouseDoubleClickEvent(QMouseEvent *event)
 	add_rule_flag(event);
 }
 
-void Viewport::set_memory_note(const QString &text, bool over)
+void Viewport::set_memory_note(const QString &text, bool over,
+		const QStringList &labels, const QStringList &values)
 {
-	if (memory_note_ == text && memory_note_over_ == over)
+	if (memory_note_ == text && memory_note_over_ == over &&
+			memory_note_labels_ == labels &&
+			memory_note_values_ == values)
 		return;
 
 	memory_note_ = text;
 	memory_note_over_ = over;
+	memory_note_labels_ = labels;
+	memory_note_values_ = values;
 	update();
+}
+
+QRect Viewport::memory_note_geometry() const
+{
+	if (memory_note_.isEmpty())
+		return QRect();
+
+	QFont note_font = font();
+	note_font.setPointSizeF(note_font.pointSizeF() * 0.85);
+	const QFontMetrics metrics(note_font);
+	const int note_width = metrics.boundingRect(memory_note_).width();
+	const int note_height = metrics.height();
+
+	return QRect(width() - note_width - 8, height() - note_height - 5,
+		note_width, note_height);
+}
+
+bool Viewport::memory_note_contains(const QPoint &pos) const
+{
+	return !memory_note_labels_.isEmpty() &&
+		memory_note_geometry().contains(pos);
+}
+
+void Viewport::show_memory_note_popup()
+{
+	using pv::widgets::Popup;
+
+	if (memory_note_labels_.isEmpty())
+		return;
+
+	/*
+	 * The same bubble a channel label opens: a Popup with a form in it,
+	 * anchored above the note since the note sits in the lower right
+	 * corner. A fresh one per click, so it always shows the numbers of
+	 * the window that has just gone by.
+	 */
+	/*
+	 * One bubble at a time: a second click replaces the first rather than
+	 * stacking another on top of it.
+	 */
+	const QList<Popup *> open = findChildren<Popup *>(QString(),
+		Qt::FindDirectChildrenOnly);
+	for (Popup *old : open)
+		old->close();
+
+	Popup *const popup = new Popup(this);
+
+	/*
+	 * Android adds the inset of the system bars on that side to the
+	 * contents margins of a window, and the left inset went on top of the
+	 * bubble's own margin: the form was handed that much less than it
+	 * asked for and the value column was cut short at the end. The dialogs
+	 * and the bubble of the tab bar turn the insets off the same way.
+	 */
+	popup->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+
+	const QRect note = memory_note_geometry();
+	popup->set_position(mapToGlobal(QPoint(note.center().x(), note.top())),
+		Popup::Top);
+
+	/*
+	 * The width each label's words take is told to the labels: a value is
+	 * not cut off at the end, and one that does not fit the screen even so
+	 * is wrapped rather than cut. The metrics of the phone's font run a
+	 * little short of what is painted, so a glyph of slack goes on top.
+	 */
+	const QFontMetrics metrics(popup->font());
+	const QMargins frame = popup->contentsMargins();
+	const QScreen *const screen = this->screen();
+	const int gap = metrics.horizontalAdvance(QLatin1String("  "));
+	const int cap = screen ? screen->availableGeometry().width() * 9 / 10 : 1200;
+	const int room = qMax(200, cap - frame.left() - frame.right() - gap * 4);
+
+	QFormLayout *const form = new QFormLayout();
+	form->setSizeConstraint(QLayout::SetMinAndMaxSize);
+	for (int i = 0;
+			i < memory_note_labels_.size() && i < memory_note_values_.size();
+			i++) {
+		const QString name = memory_note_labels_.at(i);
+		const QString text = memory_note_values_.at(i);
+
+		QLabel *const label = new QLabel(name, popup);
+		QLabel *const value = new QLabel(text, popup);
+		value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+		const int w = metrics.horizontalAdvance(name) + gap
+			+ metrics.horizontalAdvance(text);
+		label->setMinimumWidth(metrics.horizontalAdvance(name) + gap);
+		if (w > room) {
+			value->setWordWrap(true);
+			value->setFixedWidth(qMax(40, room
+				- metrics.horizontalAdvance(name) - gap));
+		} else {
+			value->setMinimumWidth(metrics.horizontalAdvance(text)
+				+ gap + metrics.height());
+		}
+
+		form->addRow(label, value);
+	}
+	popup->setLayout(form);
+
+	connect(popup, SIGNAL(closed()), popup, SLOT(deleteLater()));
+	popup->show();
 }
 
 void Viewport::wheelEvent(QWheelEvent *event)

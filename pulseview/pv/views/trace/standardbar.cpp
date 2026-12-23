@@ -147,6 +147,29 @@ StandardBar::StandardBar(Session &session, QWidget *parent,
 	zoom_fit_button_->setMenu(menu_zoom_fit_);
 	zoom_fit_button_->setPopupMode(QToolButton::MenuButtonPopup);
 
+#ifdef Q_OS_ANDROID
+	/*
+	 * On a touch screen there is no arrow to aim at, and the hover the menu
+	 * opens on at a desk is the start of the press itself - so the button
+	 * is what opens its menu. The same treatment the bar buttons get from
+	 * MainBar::apply_platform_layout(); this bar does not belong to the main
+	 * bar, so it is done here. The action is let go and what it gave the
+	 * button - the label and the icon - is put back on it; the entries of
+	 * the menu run the same actions.
+	 */
+	zoom_fit_button_->setPopupMode(QToolButton::InstantPopup);
+	if (QAction *action = zoom_fit_button_->defaultAction()) {
+		const QString label = zoom_fit_button_->text();
+		const QIcon icon = zoom_fit_button_->icon();
+
+		zoom_fit_button_->setDefaultAction(nullptr);
+		zoom_fit_button_->setText(label);
+		zoom_fit_button_->setIcon(icon);
+		if (zoom_fit_button_->toolTip().isEmpty())
+			zoom_fit_button_->setToolTip(label);
+	}
+#endif
+
 	action_view_show_cursors_->setCheckable(true);
 	action_view_show_cursors_->setIcon(QIcon(":/icons/show-cursors.png"));
 	Shortcuts::get().bind_action("view.cursors", "view", action_view_show_cursors_,
@@ -218,6 +241,9 @@ void StandardBar::retranslate_ui()
 	action_zoom_waveform_menu_->setText(tr("Zoom to &Waveform"));
 	action_view_show_cursors_->setText(tr("Show &Cursors"));
 	show_cursors_->setText(tr("Show Cursors"));
+	/* The label is set directly as well as on the action: on Android the
+	 * button no longer carries the action, its menu is what it is for. */
+	zoom_fit_button_->setText(tr("Zoom"));
 	action_sdm_last_->setText(tr("Display last segment only"));
 	action_sdm_last_complete_->setText(tr("Display last complete segment only"));
 	action_sdm_single_->setText(tr("Display a single segment"));
