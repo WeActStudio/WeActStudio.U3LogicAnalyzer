@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="3168" viewBox="0 0 1760 3168" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1760" height="3168" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">图 1 · 启动采集：从点击「Start」到读线程就绪（acquisition_start 全流程）</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok 驱动 wch-ch32h417-libusb · 逻辑分析模式（ADC 模式把 0xA3/0xA0/0xA2 换成 0xA9/0xA6+0xA7/0xA8，数据走 EP 0x83）</text><rect x="1620.08" y="28" width="101.92" height="26" rx="13" fill="#0f172a"/><text x="1671.04" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">详细版 · 1/5</text><rect x="54.000000000000014" y="102" width="218.85714285714286" height="64" rx="11" fill="#6c5ce7"/><text x="163.42857142857144" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI 主线程</text><text x="163.42857142857144" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session（Qt 事件循环）</text><rect x="292.85714285714283" y="102" width="218.85714285714286" height="64" rx="11" fill="#0b7285"/><text x="402.2857142857143" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">PulseView 采样线程</text><text x="402.2857142857143" y="151" font-size="6.7" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sample_thread_proc → sr_session_start() → sr_session_run()</text><rect x="531.7142857142857" y="102" width="218.85714285714286" height="64" rx="11" fill="#2f9e44"/><text x="641.1428571428571" y="130" font-size="16.9" font-weight="700" fill="#ffffff" text-anchor="middle">驱动控制流（采样线程内）</text><text x="641.1428571428571" y="151" font-size="7.6" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="770.5714285714286" y="102" width="218.85714285714286" height="64" rx="11" fill="#e8590c"/><text x="880" y="130" font-size="16.1" font-weight="700" fill="#ffffff" text-anchor="middle">驱动读线程 ch32h417-read</text><text x="880" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB 读缓冲</text><rect x="1009.4285714285714" y="102" width="218.85714285714286" height="64" rx="11" fill="#862e9c"/><text x="1118.857142857143" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB 传输层</text><text x="1118.857142857143" y="151" font-size="10.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb 异步环 32×256 KiB ／ CH375 内核缓冲</text><rect x="1248.2857142857144" y="102" width="218.85714285714286" height="64" rx="11" fill="#475569"/><text x="1357.7142857142858" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 固件</text><text x="1357.7142857142858" y="151" font-size="11.9" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 命令 · EP 0x82 数据流</text><rect x="1487.1428571428573" y="102" width="218.85714285714286" height="64" rx="11" fill="#1971c2"/><text x="1596.5714285714287" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">会话 → PulseView</text><text x="1596.5714285714287" y="151" font-size="11.5" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="163.42857142857144" y1="166" x2="163.42857142857144" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="402.2857142857143" y1="166" x2="402.2857142857143" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="641.1428571428571" y1="166" x2="641.1428571428571" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="880" y1="166" x2="880" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1118.857142857143" y1="166" x2="1118.857142857143" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1357.7142857142858" y1="166" x2="1357.7142857142858" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1596.5714285714287" y1="166" x2="1596.5714285714287" y2="3134" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">阶段 0 「用户点击 Start」——采样线程接管</text>
+<text x="1742" y="243" font-size="13.2" fill="#64748b" text-anchor="end">pulseview/pv/session.cpp · libsigrok/src/session.c</text>
+<rect x="114.3671428571428" y="268" width="336.9800000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="116.3671428571428" y="274" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="129.3671428571428" y="287.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="150.3671428571428" y="288" font-size="15.5" fill="#1e293b">点击 Start → Session::start_capture()</text>
+<line x1="163.42857142857144" y1="305" x2="390.2857142857143" y2="305" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,305 390.2857142857143,298.8 390.2857142857143,311.2" fill="#27364a"/>
+<circle cx="163.42857142857144" cy="305" r="3.6" fill="#27364a"/>
+<path d="M 402.2857142857143 330 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,360 414.2857142857143,353.8 414.2857142857143,366.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="332" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="345.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="510.2857142857143" y="346" font-size="15.5" fill="#1e293b">stop_capture() 先停上一轮（若在跑）；校验 ≥ 1 个通道使能；清空旧分段与触发标记；apply_channel_filters()</text>
+<path d="M 402.2857142857143 382 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,412 414.2857142857143,405.8 414.2857142857143,418.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="384" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="397.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="510.2857142857143" y="398" font-size="15.5" fill="#1e293b">sampling_thread_ = std::thread(&amp;Session::sample_thread_proc)　←　此后控制权在采样线程</text>
+<path d="M 402.2857142857143 434 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,464 414.2857142857143,457.8 414.2857142857143,470.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="436" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="449.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="510.2857142857143" y="450" font-size="15.5" fill="#1e293b">sample_thread_proc: read_config(SAMPLERATE)；清空信号数据；device_-&gt;start() → sigrok::Session::start()</text>
+<rect x="172.339285714286" y="476" width="698.7499999999993" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="174.339285714286" y="482" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="187.339285714286" y="495.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="208.339285714286" y="496" font-size="15.5" fill="#1e293b">sr_session_start()：sr_config_commit() 提交配置 → sr_dev_acquisition_start(sdi) →</text>
+<text x="208.339285714286" y="517" font-size="15.5" fill="#1e293b">ch32h417_libusb_acquisition_start()</text>
+<line x1="402.2857142857143" y1="534" x2="629.1428571428571" y2="534" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,534 629.1428571428571,527.8 629.1428571428571,540.2" fill="#27364a"/>
+<circle cx="402.2857142857143" cy="534" r="3.6" fill="#27364a"/>
+<path d="M 641.1428571428571 559 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,603 653.1428571428571,596.8 653.1428571428571,609.2" fill="#27364a"/>
+<rect x="715.1428571428571" y="561" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="574.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="749.1428571428571" y="575" font-size="15.5" fill="#1e293b">复位：sent_samples=0 · num_frames=0 · frame_open=FALSE · acq_started=FALSE · link_stop_reason=NONE ·</text>
+<text x="749.1428571428571" y="596" font-size="15.5" fill="#1e293b">link_rate=0</text>
+<rect x="0" y="637" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="637" width="6" height="38" fill="#475569"/>
+<text x="20" y="662.5" font-size="17" font-weight="700" fill="#0f172a">阶段 1 「清场」——读空命令端点，先拆上传环，再确保设备空闲</text>
+<rect x="603.785" y="687" width="552.4300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="605.785" y="693" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="618.785" y="706.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="639.785" y="707" font-size="15.5" fill="#1e293b">flush_cmd_endpoint(): set_timeout_ex(1 ms ×4) → g_usleep(1 ms)</text>
+<line x1="641.1428571428571" y1="724" x2="1106.857142857143" y2="724" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,724 1106.857142857143,717.8 1106.857142857143,730.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="724" r="3.6" fill="#27364a"/>
+<rect x="24" y="753" width="1712" height="194" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="753" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="769.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="770.5" font-size="13.8" font-weight="600" fill="#7c3aed">最多 10 次，每次间隔 1 ms —— 把 EP 0x81 里上次会话残留的应答读空</text>
+<rect x="687.02" y="783" width="385.9600000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="689.02" y="789" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="702.02" y="802.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="723.02" y="803" font-size="15.5" fill="#1e293b">read_endpoint(EP 0x81, 32 B)（1 ms 短超时）</text>
+<line x1="641.1428571428571" y1="820" x2="1106.857142857143" y2="820" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,820 1106.857142857143,813.8 1106.857142857143,826.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="820" r="3.6" fill="#27364a"/>
+<rect x="1160.4707142857142" y="835" width="155.63000000000005" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1162.4707142857142" y="841" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1175.4707142857142" y="854.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="1196.4707142857142" y="855" font-size="15.5" fill="#1e293b">bulk IN EP 0x81</text>
+<line x1="1118.857142857143" y1="872" x2="1345.7142857142858" y2="872" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,872 1345.7142857142858,865.8 1345.7142857142858,878.2" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="872" r="3.6" fill="#27364a"/>
+<rect x="1040.9657142857143" y="887" width="394.64000000000004" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1042.9657142857143" y="893" width="26" height="18" rx="5" fill="#475569"/>
+<text x="1055.9657142857143" y="906.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="1076.9657142857143" y="907" font-size="15.5" fill="#5b6b82">残留应答 → 丢弃并 warn；超时 / 0 字节 → 结束冲洗</text>
+<line x1="1357.7142857142858" y1="924" x2="1130.857142857143" y2="924" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,924 1130.857142857143,917.8 1130.857142857143,930.2" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="924" r="3.6" fill="#6b7c93"/>
+<rect x="672.295" y="959" width="415.41000000000014" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="674.295" y="965" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="687.295" y="978.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="708.295" y="979" font-size="15.5" fill="#1e293b">恢复 USB_TIMEOUT = 500 ms ×4 → g_usleep(1 ms)</text>
+<line x1="641.1428571428571" y1="996" x2="1106.857142857143" y2="996" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,996 1106.857142857143,989.8 1106.857142857143,1002.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="996" r="3.6" fill="#27364a"/>
+<rect x="542.7149999999999" y="1011" width="674.5700000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="544.7149999999999" y="1017" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="557.7149999999999" y="1030.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="578.7149999999999" y="1031" font-size="15.5" fill="#1e293b">set_buf_upload_ex(0, pipe 2) · set_buf_upload_ex(0, pipe 3)  —— 关掉上一次的上传环</text>
+<line x1="641.1428571428571" y1="1048" x2="1106.857142857143" y2="1048" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1048 1106.857142857143,1041.8 1106.857142857143,1054.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1048" r="3.6" fill="#27364a"/>
+<rect x="883.8571428571429" y="1069" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="884.8571428571429" y="1070" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="900.8571428571429" y="1093.5" font-size="14.3" fill="#334155">libusb：stream_stop() 取消 ring 里所有在途 bulk IN 并回收槽位；</text>
+<text x="900.8571428571429" y="1115" font-size="14.3" fill="#334155">CH375：关闭内核缓冲上传。</text>
+<text x="900.8571428571429" y="1136.5" font-size="14.3" fill="#334155">先拆环再发命令，避免空闲设备上在途传输不停超时重发、把后面的</text>
+<text x="900.8571428571429" y="1158" font-size="14.3" fill="#334155">命令堵在后面。</text>
+<rect x="597.1199999999999" y="1182" width="565.7600000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="599.1199999999999" y="1188" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="612.1199999999999" y="1201.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="633.1199999999999" y="1202" font-size="15.5" fill="#1e293b">0xA3 STOP_LOGIC · len=0 · 64 B（预停止；此命令无应答，发完即返回）</text>
+<line x1="641.1428571428571" y1="1219" x2="1106.857142857143" y2="1219" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1219 1106.857142857143,1212.8 1106.857142857143,1225.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1219" r="3.6" fill="#27364a"/>
+<rect x="1056.6207142857143" y="1234" width="363.3300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1058.6207142857143" y="1240" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1071.6207142857143" y="1253.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="1092.6207142857143" y="1254" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B　[ A3 00 00 … 00 ]</text>
+<line x1="1118.857142857143" y1="1271" x2="1345.7142857142858" y2="1271" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,1271 1345.7142857142858,1264.8 1345.7142857142858,1277.2" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="1271" r="3.6" fill="#27364a"/>
+<rect x="1122.7142857142858" y="1292" width="470" height="60" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1123.7142857142858" y="1293" width="5" height="58" rx="2.5" fill="#d99a1e"/>
+<text x="1139.7142857142858" y="1316.5" font-size="14.3" fill="#334155">设备空闲时 0xA3 无应答；若上一轮异常结束设备仍在上传，这一步</text>
+<text x="1139.7142857142858" y="1338" font-size="14.3" fill="#334155">把它拉回空闲。发送失败只记 warn 并继续。</text>
+<rect x="0" y="1382" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1382" width="6" height="38" fill="#475569"/>
+<text x="20" y="1407.5" font-size="17" font-weight="700" fill="#0f172a">阶段 2 「下发采集参数」——0xA0：采样宽度 / 分频索引 / 按键停止使能</text>
+<text x="1742" y="1407" font-size="13.2" fill="#64748b" text-anchor="end">protocol.c: set_logic_params()</text>
+<rect x="539.1500000000002" y="1432" width="681.6999999999996" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="541.1500000000002" y="1438" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="554.1500000000002" y="1451.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="575.1500000000002" y="1452" font-size="15.5" fill="#1e293b">send_command(0xA0, len=3, [W, DIV, KEY])　→　64 字节定长包：cmd, len, data…, 补零</text>
+<line x1="641.1428571428571" y1="1469" x2="1106.857142857143" y2="1469" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1469 1106.857142857143,1462.8 1106.857142857143,1475.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1469" r="3.6" fill="#27364a"/>
+<rect x="1025.310714285714" y="1484" width="425.9500000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1027.310714285714" y="1490" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1040.310714285714" y="1503.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="1061.310714285714" y="1504" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B　[ A0 03 W DIV KEY 00 … ]</text>
+<line x1="1118.857142857143" y1="1521" x2="1345.7142857142858" y2="1521" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,1521 1345.7142857142858,1514.8 1345.7142857142858,1527.2" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="1521" r="3.6" fill="#27364a"/>
+<rect x="1003.2857142857142" y="1542" width="470" height="210.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1004.2857142857142" y="1543" width="5" height="208.5" rx="2.5" fill="#d99a1e"/>
+<text x="1020.2857142857142" y="1566.5" font-size="14.3" fill="#334155">W = 采样宽度：0x08 = 8 通道（1 B/采样，仅 bit0–7）；0x10 = 16</text>
+<text x="1020.2857142857142" y="1588" font-size="14.3" fill="#334155">通道（2 B/采样，小端，低字节 CH0–7、高字节 CH8–15）。</text>
+<text x="1020.2857142857142" y="1609.5" font-size="14.3" fill="#334155">DIV = 分频索引：USB 3.0 共 25 档（0x00 = 200 MHz … 0x18 = 4</text>
+<text x="1020.2857142857142" y="1631" font-size="14.3" fill="#334155">MHz）；USB 2.0 8ch 8 档 / 16ch 6 档（固件查表前统一加偏移</text>
+<text x="1020.2857142857142" y="1652.5" font-size="14.3" fill="#334155">0x11 / 0x13）。</text>
+<text x="1020.2857142857142" y="1674" font-size="14.3" fill="#334155">越界索引固件静默回落到 4 MHz 且不报错 → 主机只能发送前自行在</text>
+<text x="1020.2857142857142" y="1695.5" font-size="14.3" fill="#334155">采样率表里查下标，查不到直接报 SR_ERR_ARG。</text>
+<text x="1020.2857142857142" y="1717" font-size="14.3" fill="#334155">KEY = 1：采集期间按下板载按键由设备侧直接停采；0：忽略按键</text>
+<text x="1020.2857142857142" y="1738.5" font-size="14.3" fill="#334155">（固件 v1 不读该字节）。</text>
+<rect x="910.4557142857143" y="1762.5" width="655.6599999999997" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="912.4557142857143" y="1768.5" width="26" height="18" rx="5" fill="#475569"/>
+<text x="925.4557142857143" y="1782" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="946.4557142857143" y="1782.5" font-size="15.5" fill="#5b6b82">bulk IN EP 0x81 · 32 B → 0xB0 01 00 00 …（应答码 = 0xA0 | 0x10，状态 0x00 = 成功）</text>
+<line x1="1357.7142857142858" y1="1799.5" x2="1130.857142857143" y2="1799.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,1799.5 1130.857142857143,1793.3 1130.857142857143,1805.7" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="1799.5" r="3.6" fill="#6b7c93"/>
+<rect x="606.265" y="1814.5" width="547.47" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="608.265" y="1820.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="621.265" y="1834" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="642.265" y="1834.5" font-size="15.5" fill="#5b6b82">receive_response(0xB0)：校验应答码与整包 32 B，状态非 0 视为失败</text>
+<line x1="1118.857142857143" y1="1851.5" x2="653.1428571428571" y2="1851.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="641.1428571428571,1851.5 653.1428571428571,1845.3 653.1428571428571,1857.7" fill="#6b7c93"/>
+<circle cx="1118.857142857143" cy="1851.5" r="3.6" fill="#6b7c93"/>
+<rect x="1122.7142857142858" y="1872.5" width="470" height="60" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="1123.7142857142858" y="1873.5" width="5" height="58" rx="2.5" fill="#3b82f6"/>
+<text x="1139.7142857142858" y="1897" font-size="14.3" fill="#334155">固件按 DIV 用 UHSIF_Clock_Set() 配置并行采集接口分频；应答收</text>
+<text x="1139.7142857142858" y="1918.5" font-size="14.3" fill="#334155">到后主机才继续（失败则 acquisition_start 返回错误）。</text>
+<rect x="0" y="1962.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1962.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="1988" font-size="17" font-weight="700" fill="#0f172a">阶段 3 「先挂上传环，再启动采样」——收在发之前，避免丢头部数据</text>
+<rect x="611.5350000000001" y="2012.5" width="536.93" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="613.5350000000001" y="2018.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="626.5350000000001" y="2032" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="647.5350000000001" y="2032.5" font-size="15.5" fill="#1e293b">set_buf_upload_ex(1, PIPE_LOGIC_DATA = 2, 1 MiB)  —— ring 升起</text>
+<line x1="641.1428571428571" y1="2049.5" x2="1106.857142857143" y2="2049.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,2049.5 1106.857142857143,2043.3 1106.857142857143,2055.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2049.5" r="3.6" fill="#27364a"/>
+<rect x="883.8571428571429" y="2070.5" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="884.8571428571429" y="2071.5" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="900.8571428571429" y="2095" font-size="14.3" fill="#334155">libusb 后端：stream_start() 在 EP 0x82 提交 32 个异步 bulk IN，</text>
+<text x="900.8571428571429" y="2116.5" font-size="14.3" fill="#334155">每槽 256 KiB（16 × 16 KiB SuperSpeed burst）→ 8 MiB 在途；</text>
+<text x="900.8571428571429" y="2138" font-size="14.3" fill="#334155">满速 400 MB/s 时 ≈ 20 ms 余量，每次完成回调立即 staged 并重新</text>
+<text x="900.8571428571429" y="2159.5" font-size="14.3" fill="#334155">提交。CH375 后端：交给 CH375WDM.sys 的内核缓冲上传。</text>
+<rect x="607.04" y="2183.5" width="545.92" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="609.04" y="2189.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="622.04" y="2203" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="643.04" y="2203.5" font-size="15.5" fill="#1e293b">send_command(0xA2 START_LOGIC, len=0)　—— 无应答，发完即返回</text>
+<line x1="641.1428571428571" y1="2220.5" x2="1106.857142857143" y2="2220.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,2220.5 1106.857142857143,2214.3 1106.857142857143,2226.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2220.5" r="3.6" fill="#27364a"/>
+<rect x="1056.6207142857143" y="2235.5" width="363.3300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1058.6207142857143" y="2241.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1071.6207142857143" y="2255" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="1092.6207142857143" y="2255.5" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B　[ A2 00 00 … 00 ]</text>
+<line x1="1118.857142857143" y1="2272.5" x2="1345.7142857142858" y2="2272.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,2272.5 1345.7142857142858,2266.3 1345.7142857142858,2278.7" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="2272.5" r="3.6" fill="#27364a"/>
+<rect x="892.1657142857142" y="2287.5" width="692.24" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="894.1657142857142" y="2293.5" width="26" height="18" rx="5" fill="#475569"/>
+<text x="907.1657142857142" y="2307" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="928.1657142857142" y="2307.5" font-size="15.5" fill="#5b6b82">EP 0x82 开始连续 bulk IN：裸采样流（无帧头 / 无长度 / 无分隔符，块边界由内部缓冲决定）</text>
+<line x1="1357.7142857142858" y1="2324.5" x2="1130.857142857143" y2="2324.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,2324.5 1130.857142857143,2318.3 1130.857142857143,2330.7" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="2324.5" r="3.6" fill="#6b7c93"/>
+<rect x="1003.2857142857142" y="2345.5" width="470" height="60" rx="7" fill="#ecfdf3" stroke="#86efac" stroke-width="1.2"/>
+<rect x="1004.2857142857142" y="2346.5" width="5" height="58" rx="2.5" fill="#16a34a"/>
+<text x="1020.2857142857142" y="2370" font-size="14.3" fill="#334155">此刻读线程还没创建，但设备已经全速灌数据 —— ring 在后台接收并</text>
+<text x="1020.2857142857142" y="2391.5" font-size="14.3" fill="#334155">暂存，最多扛 8 MiB（约 20 ms）等待读线程起跑。</text>
+<rect x="0" y="2435.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="2435.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="2461" font-size="17" font-weight="700" fill="#0f172a">阶段 4 「武装软触发 → 启动读线程 → 返回采样线程」</text>
+<path d="M 641.1428571428571 2495.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,2525.5 653.1428571428571,2519.3 653.1428571428571,2531.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2497.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2511" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">23</text>
+<text x="749.1428571428571" y="2511.5" font-size="15.5" fill="#1e293b">filter_output 开启时 sr_logic_filter_reset()：新采集从自己的第 1 个采样重新学起（滤波状态不跨采集继承）</text>
+<path d="M 641.1428571428571 2547.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,2591.5 653.1428571428571,2585.3 653.1428571428571,2597.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2549.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2563" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">24</text>
+<text x="749.1428571428571" y="2563.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_new(pre = capture_ratio% × limit_samples)；set_deferred_send(TRUE)；若 filter_active</text>
+<text x="749.1428571428571" y="2584.5" font-size="15.5" fill="#1e293b">&amp;&amp; !filter_output → set_filter(stl)</text>
+<path d="M 641.1428571428571 2615.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,2659.5 653.1428571428571,2653.3 653.1428571428571,2665.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2617.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2631" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">25</text>
+<text x="749.1428571428571" y="2631.5" font-size="15.5" fill="#1e293b">send_data_proc = la_send_data_proc；stop_sent = FALSE；clear_buf_upload(pipe 2) 丢弃启动前暂存；</text>
+<text x="749.1428571428571" y="2652.5" font-size="15.5" fill="#1e293b">acq_aborted = FALSE</text>
+<rect x="421.11642857142846" y="2673.5" width="678.9100000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="423.11642857142846" y="2679.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="436.11642857142846" y="2693" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">26</text>
+<text x="457.11642857142846" y="2693.5" font-size="15.5" fill="#1e293b">g_thread_new(&quot;ch32h417-read&quot;, data_read_thread)　→　读线程开始跑主循环（图 2）</text>
+<line x1="641.1428571428571" y1="2710.5" x2="868" y2="2710.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="880,2710.5 868,2704.3 868,2716.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2710.5" r="3.6" fill="#27364a"/>
+<path d="M 880 2735.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="880,2779.5 892,2773.3 892,2785.7" fill="#27364a"/>
+<rect x="954" y="2737.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="967" y="2751" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">27</text>
+<text x="988" y="2751.5" font-size="15.5" fill="#1e293b">unitsize = 1 | 2；buffer = g_try_malloc(1 MiB)；read_thread_timer_begin()（Windows:</text>
+<text x="988" y="2772.5" font-size="15.5" fill="#1e293b">timeBeginPeriod(1 ms)，让 g_usleep(1000) 真的是 1 ms）</text>
+<rect x="832.8771428571426" y="2793.5" width="571.9600000000004" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="834.8771428571426" y="2799.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="847.8771428571426" y="2813" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">28</text>
+<text x="868.8771428571426" y="2813.5" font-size="15.5" fill="#1e293b">std_session_send_df_header(sdi)　→　SR_DF_HEADER（数据流开始）</text>
+<line x1="641.1428571428571" y1="2830.5" x2="1584.5714285714287" y2="2830.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1596.5714285714287,2830.5 1584.5714285714287,2824.3 1584.5714285714287,2836.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2830.5" r="3.6" fill="#27364a"/>
+<rect x="123.51428571428602" y="2845.5" width="796.3999999999993" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="125.51428571428602" y="2851.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="138.51428571428602" y="2865" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">29</text>
+<text x="159.51428571428602" y="2865.5" font-size="15.5" fill="#1e293b">acq_started = TRUE；sr_session_source_add(fd=-1, 5 ms, acquisition_check_cb)　→　每 5 ms 检查</text>
+<text x="159.51428571428602" y="2886.5" font-size="15.5" fill="#1e293b">acq_aborted</text>
+<line x1="641.1428571428571" y1="2903.5" x2="414.2857142857143" y2="2903.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,2903.5 414.2857142857143,2897.3 414.2857142857143,2909.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2903.5" r="3.6" fill="#27364a"/>
+<rect x="458.46928571428566" y="2918.5" width="126.49000000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="460.46928571428566" y="2924.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="473.46928571428566" y="2938" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">30</text>
+<text x="494.46928571428566" y="2938.5" font-size="15.5" fill="#5b6b82">返回 SR_OK</text>
+<line x1="641.1428571428571" y1="2955.5" x2="414.2857142857143" y2="2955.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="402.2857142857143,2955.5 414.2857142857143,2949.3 414.2857142857143,2961.7" fill="#6b7c93"/>
+<circle cx="641.1428571428571" cy="2955.5" r="3.6" fill="#6b7c93"/>
+<path d="M 402.2857142857143 2980.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,3010.5 414.2857142857143,3004.3 414.2857142857143,3016.7" fill="#27364a"/>
+<rect x="476.2857142857143" y="2982.5" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="2996" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">31</text>
+<text x="510.2857142857143" y="2996.5" font-size="15.5" fill="#1e293b">set_capture_state(Running | AwaitingTrigger)；device_-&gt;run() → sr_session_run() 阻塞在 GLib 主循环</text>
+<rect x="167.28571428571428" y="3028.5" width="470" height="81.5" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="168.28571428571428" y="3029.5" width="5" height="79.5" rx="2.5" fill="#3b82f6"/>
+<text x="184.28571428571428" y="3053" font-size="14.3" fill="#334155">采样线程之后只做两件事：跑 GLib 主循环；每 5 ms 执行</text>
+<text x="184.28571428571428" y="3074.5" font-size="14.3" fill="#334155">acquisition_check_cb()，一旦 acq_aborted 就调用</text>
+<text x="184.28571428571428" y="3096" font-size="14.3" fill="#334155">sr_dev_acquisition_stop() 收尾。数据搬运全在读线程。</text><text x="1722" y="3154" font-size="12" fill="#94a3b8" text-anchor="end">依据：libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.zh_CN.md</text></svg>

@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2047" viewBox="0 0 1560 2047" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1560" height="2047" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">Figure 0 · Before a capture: enumeration → opening the device → when a setting really goes out</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer · logic mode · firmware protocol v2 · transport wch-ch32h417-libusb (the Windows default back end wch-ch32h417 runs the same flow; only the transport lane changes to CH375WDM)</text><rect x="1406.04" y="28" width="115.96000000000001" height="26" rx="13" fill="#0f172a"/><text x="1464.02" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">Detailed · 0/5</text><rect x="63" y="102" width="330" height="64" rx="11" fill="#6c5ce7"/><text x="228" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI main thread</text><text x="228" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session (Qt event loop)</text><rect x="431" y="102" width="330" height="64" rx="11" fill="#2f9e44"/><text x="596" y="130" font-size="16.7" font-weight="700" fill="#ffffff" text-anchor="middle">Driver control flow (sampling thread)</text><text x="596" y="151" font-size="11.7" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="799" y="102" width="330" height="64" rx="11" fill="#862e9c"/><text x="964" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB transport</text><text x="964" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb async ring 32×256 KiB / CH375 kernel buffer</text><rect x="1167" y="102" width="330" height="64" rx="11" fill="#475569"/><text x="1332" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 firmware</text><text x="1332" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 commands · EP 0x82 sample stream</text><line x1="228" y1="166" x2="228" y2="2013" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="596" y1="166" x2="596" y2="2013" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="964" y1="166" x2="964" y2="2013" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1332" y1="166" x2="1332" y2="2013" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1560" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">Stage A &quot;Scan and open&quot; — board model, link speed, key baseline</text>
+<text x="1542" y="243" font-size="13.2" fill="#64748b" text-anchor="end">api.c: scan() / dev_open()</text>
+<path d="M 596 278 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,322 608,315.8 608,328.2" fill="#27364a"/>
+<rect x="670" y="280" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="293.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="704" y="294" font-size="15.5" fill="#1e293b">scan(): libusb enumerates VID 0x1A86 / PID 0x5537; the model comes from the serial prefix (b5 = WeAct</text>
+<text x="704" y="315" font-size="15.5" fill="#1e293b">Studio Logic Analyzer V2); builds sdi, logic mode by default</text>
+<rect x="133.76999999999992" y="336" width="556.4600000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="135.76999999999992" y="342" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="148.76999999999992" y="355.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="169.76999999999992" y="356" font-size="15.5" fill="#1e293b">user picks the device and opens it → sr_dev_open(sdi) → dev_open()</text>
+<line x1="228" y1="373" x2="584" y2="373" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,373 584,366.8 584,379.2" fill="#27364a"/>
+<circle cx="228" cy="373" r="3.6" fill="#27364a"/>
+<rect x="389.7050000000005" y="388" width="780.589999999999" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="391.7050000000005" y="394" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="404.7050000000005" y="407.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="425.7050000000005" y="408" font-size="15.5" fill="#1e293b">ch32h417_libusb_open_device(index); init_comm_params(): flushes the command endpoint first,</text>
+<text x="425.7050000000005" y="429" font-size="15.5" fill="#1e293b">then sets all four timeouts to 500 ms (USB_TIMEOUT)</text>
+<line x1="596" y1="446" x2="952" y2="446" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,446 952,439.8 952,452.2" fill="#27364a"/>
+<circle cx="596" cy="446" r="3.6" fill="#27364a"/>
+<path d="M 596 471 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,515 608,508.8 608,521.2" fill="#27364a"/>
+<rect x="670" y="473" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="486.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="704" y="487" font-size="15.5" fill="#1e293b">g_usleep(50 ms) lets power-up enumeration settle → reads the 18-byte device descriptor → bcdUSB =</text>
+<text x="704" y="508" font-size="15.5" fill="#1e293b">descr[2] | descr[3]&lt;&lt;8</text>
+<rect x="979.3549999999999" y="529" width="337.29000000000013" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="981.3549999999999" y="535" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="994.3549999999999" y="548.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="1015.3549999999999" y="549" font-size="15.5" fill="#1e293b">GET_DESCRIPTOR (device descriptor)</text>
+<line x1="964" y1="566" x2="1320" y2="566" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,566 1320,559.8 1320,572.2" fill="#27364a"/>
+<circle cx="964" cy="566" r="3.6" fill="#27364a"/>
+<rect x="918.1299999999999" y="581" width="459.7400000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="920.1299999999999" y="587" width="26" height="18" rx="5" fill="#475569"/>
+<text x="933.1299999999999" y="600.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="954.1299999999999" y="601" font-size="15.5" fill="#5b6b82">bcdUSB = 0x0300 (SuperSpeed) or 0x0200 (high speed)</text>
+<line x1="1332" y1="618" x2="976" y2="618" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="964,618 976,611.8 976,624.2" fill="#6b7c93"/>
+<circle cx="1332" cy="618" r="3.6" fill="#6b7c93"/>
+<rect x="425" y="639" width="710" height="167.5" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="426" y="640" width="5" height="165.5" rx="2.5" fill="#3b82f6"/>
+<text x="442" y="663.5" font-size="14.3" fill="#334155">bcdUSB ≥ 0x0300 → is_usb2 = FALSE → USB 3.0 SuperSpeed table, 25 rates (index 0x00 = 200</text>
+<text x="442" y="685" font-size="14.3" fill="#334155">MHz … 0x18 = 4 MHz);</text>
+<text x="442" y="706.5" font-size="14.3" fill="#334155">bcdUSB = 0x0200 → is_usb2 = TRUE → 8ch table with 8 rates (from 40 MHz) / 16ch table with 6</text>
+<text x="442" y="728" font-size="14.3" fill="#334155">rates (from 20 MHz); cur_samplerate starts at the first entry.</text>
+<text x="442" y="749.5" font-size="14.3" fill="#334155">A rate index only means something together with the link mode and the channel count. A</text>
+<text x="442" y="771" font-size="14.3" fill="#334155">SuperSpeed index on USB 2.0 raises no error in the firmware; it just samples at the wrong</text>
+<text x="442" y="792.5" font-size="14.3" fill="#334155">rate.</text>
+<rect x="385.0550000000007" y="816.5" width="789.8899999999986" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="387.0550000000007" y="822.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="400.0550000000007" y="836" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="421.0550000000007" y="836.5" font-size="15.5" fill="#1e293b">0xA4 GET_LOGIC_PARAMS → 0xB4 [sample width, divider index, key count] (firmware v1 returns 2</text>
+<text x="421.0550000000007" y="857.5" font-size="15.5" fill="#1e293b">bytes → key_available = FALSE)</text>
+<line x1="596" y1="874.5" x2="952" y2="874.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,874.5 952,868.3 952,880.7" fill="#27364a"/>
+<circle cx="596" cy="874.5" r="3.6" fill="#27364a"/>
+<path d="M 596 899.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,943.5 608,937.3 608,949.7" fill="#27364a"/>
+<rect x="670" y="901.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="915" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="704" y="915.5" font-size="15.5" fill="#1e293b">the key count read back becomes key_seq = last_key_seq, the baseline; only a difference from it counts as a</text>
+<text x="704" y="936.5" font-size="15.5" fill="#1e293b">new press</text>
+<rect x="0" y="977.5" width="1560" height="38" fill="#eef2f7"/>
+<rect x="0" y="977.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="1003" font-size="17" font-weight="700" fill="#0f172a">Stage B &quot;Settings, config_set&quot; — which ones stay in memory, which ones go out on USB at once</text>
+<text x="1542" y="1002.5" font-size="13.2" fill="#64748b" text-anchor="end">api.c: config_set()</text>
+<rect x="361" y="1033.5" width="470" height="146" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="362" y="1034.5" width="5" height="144" rx="2.5" fill="#d99a1e"/>
+<text x="378" y="1058" font-size="14.3" fill="#334155">Written to devc only (no command): samplerate →</text>
+<text x="378" y="1079.5" font-size="14.3" fill="#334155">cur_samplerate; channel count → sample_width (≤8ch: 0x08,</text>
+<text x="378" y="1101" font-size="14.3" fill="#334155">&gt;8ch: 0x10); trigger, capture_ratio;</text>
+<text x="378" y="1122.5" font-size="14.3" fill="#334155">filter widths (glitch filter width per channel, 0 = no filter),</text>
+<text x="378" y="1144" font-size="14.3" fill="#334155">filter_output; key_stop_enabled. All of it goes out together</text>
+<text x="378" y="1165.5" font-size="14.3" fill="#334155">in acquisition_start() (Figure 1).</text>
+<rect x="387.2250000000004" y="1189.5" width="785.5499999999992" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="389.2250000000004" y="1195.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="402.2250000000004" y="1209" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="423.2250000000004" y="1209.5" font-size="15.5" fill="#1e293b">threshold (voltage_threshold / buffer_threshold, one or the other) → 0xA1 SET_LOGIC_LEVEL ·</text>
+<text x="423.2250000000004" y="1230.5" font-size="15.5" fill="#1e293b">len=2 · [high byte, low byte], big-endian 16-bit</text>
+<line x1="596" y1="1247.5" x2="952" y2="1247.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1247.5 952,1241.3 952,1253.7" fill="#27364a"/>
+<circle cx="596" cy="1247.5" r="3.6" fill="#27364a"/>
+<rect x="1036.705" y="1262.5" width="222.5900000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1038.705" y="1268.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1051.705" y="1282" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="1072.705" y="1282.5" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B</text>
+<line x1="964" y1="1299.5" x2="1320" y2="1299.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1299.5 1320,1293.3 1320,1305.7" fill="#27364a"/>
+<circle cx="964" cy="1299.5" r="3.6" fill="#27364a"/>
+<rect x="1015.935" y="1314.5" width="264.1300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1017.935" y="1320.5" width="26" height="18" rx="5" fill="#475569"/>
+<text x="1030.935" y="1334" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="1051.935" y="1334.5" font-size="15.5" fill="#5b6b82">0xB1 response (status 0x00)</text>
+<line x1="1332" y1="1351.5" x2="976" y2="1351.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="964,1351.5 976,1345.3 976,1357.7" fill="#6b7c93"/>
+<circle cx="1332" cy="1351.5" r="3.6" fill="#6b7c93"/>
+<rect x="1078" y="1372.5" width="470" height="189" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1079" y="1373.5" width="5" height="187" rx="2.5" fill="#d99a1e"/>
+<text x="1095" y="1397" font-size="14.3" fill="#334155">The top bit picks the encoding: 0x8000 | (V×10) is direct mode</text>
+<text x="1095" y="1418.5" font-size="14.3" fill="#334155">(buffer board input 1.0–3.3 V, DAC = 4095 − value×4095÷33);</text>
+<text x="1095" y="1440" font-size="14.3" fill="#334155">top bit clear is divider mode, a table parameter 0–1024 (pin</text>
+<text x="1095" y="1461.5" font-size="14.3" fill="#334155">level 0.8–2.3 V, clamped at the ends). Both write the same</text>
+<text x="1095" y="1483" font-size="14.3" fill="#334155">DAC, and one configuration can only use one of them.</text>
+<text x="1095" y="1504.5" font-size="14.3" fill="#334155">Read back with 0xA5 → 0xB5 returns the raw 16-bit value</text>
+<text x="1095" y="1526" font-size="14.3" fill="#334155">written last (big-endian), undecoded. After power-up the</text>
+<text x="1095" y="1547.5" font-size="14.3" fill="#334155">setting is divider 2.3 V, but it reads back 0.</text>
+<rect x="397.76500000000044" y="1571.5" width="764.4699999999991" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="399.76500000000044" y="1577.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="412.76500000000044" y="1591" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="433.76500000000044" y="1591.5" font-size="15.5" fill="#1e293b">indicator brightness (firmware ≥ v2) → 0xAF SET_LED_BRIGHT · len=1 · percent 0–100 → 0xBF</text>
+<text x="433.76500000000044" y="1612.5" font-size="15.5" fill="#1e293b">response</text>
+<line x1="596" y1="1629.5" x2="952" y2="1629.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1629.5 952,1623.3 952,1635.7" fill="#27364a"/>
+<circle cx="596" cy="1629.5" r="3.6" fill="#27364a"/>
+<rect x="382.26500000000055" y="1644.5" width="795.4699999999989" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="384.26500000000055" y="1650.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="397.26500000000055" y="1664" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="418.26500000000055" y="1664.5" font-size="15.5" fill="#1e293b">version, read on demand → 0xAC GET_VERSION → 0xBC [software version, bootloader version] (key</text>
+<text x="418.26500000000055" y="1685.5" font-size="15.5" fill="#1e293b">count and brightness need ≥ 2)</text>
+<line x1="596" y1="1702.5" x2="952" y2="1702.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1702.5 952,1696.3 952,1708.7" fill="#27364a"/>
+<circle cx="596" cy="1702.5" r="3.6" fill="#27364a"/>
+<rect x="24" y="1731.5" width="1512" height="255.5" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1731.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1748" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1749" font-size="13.8" font-weight="600" fill="#0e7490">[device idle in Stopped &amp; &quot;start capture on key press&quot; enabled in the UI]</text>
+<path d="M 228 1771.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1815.5 240,1809.3 240,1821.7" fill="#27364a"/>
+<rect x="302" y="1773.5" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="315" y="1787" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="336" y="1787.5" font-size="15.5" fill="#1e293b">QTimer every 150 ms → config_get(KEY_PRESSED) → 0xA4 GET_LOGIC_PARAMS (timeout 20 ms for the call,</text>
+<text x="336" y="1808.5" font-size="15.5" fill="#1e293b">500 ms again after)</text>
+<rect x="395.90500000000054" y="1829.5" width="768.1899999999989" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="397.90500000000054" y="1835.5" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="410.90500000000054" y="1849" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="431.90500000000054" y="1849.5" font-size="15.5" fill="#1e293b">0xA4 command: count ≠ last_key_seq → key pressed → Session::start_capture() (into Figure 1)</text>
+<line x1="228" y1="1866.5" x2="1320" y2="1866.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1866.5 1320,1860.3 1320,1872.7" fill="#27364a"/>
+<circle cx="228" cy="1866.5" r="3.6" fill="#27364a"/>
+<rect x="12" y="1887.5" width="470" height="81.5" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="13" y="1888.5" width="5" height="79.5" rx="2.5" fill="#dc2626"/>
+<text x="29" y="1912" font-size="14.3" fill="#334155">3 failed polls in a row → stop polling and give up. Polling only</text>
+<text x="29" y="1933.5" font-size="14.3" fill="#334155">runs while idle, never during a capture, so the key that ends a</text>
+<text x="29" y="1955" font-size="14.3" fill="#334155">capture is not taken for the start of the next one.</text><text x="1522" y="2033" font-size="12" fill="#94a3b8" text-anchor="end">Sources: libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.md</text></svg>

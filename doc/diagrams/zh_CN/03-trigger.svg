@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1891" viewBox="0 0 1680 1891" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1680" height="1891" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">图 3 · 软触发命中与预触发窗口分片冲洗（固件没有硬件触发，判定全在主机）</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok · soft_trigger_logic_check() + data_read_thread() 的 else 分支 · 读线程持有 devc-&gt;mutex</text><rect x="1540.08" y="28" width="101.92" height="26" rx="13" fill="#0f172a"/><text x="1591.04" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">详细版 · 3/5</text><rect x="54" y="102" width="298.4" height="64" rx="11" fill="#e8590c"/><text x="203.2" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">驱动读线程 ch32h417-read</text><text x="203.2" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB 读缓冲</text><rect x="372.3999999999999" y="102" width="298.4" height="64" rx="11" fill="#d6336c"/><text x="521.5999999999999" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">软触发逻辑 stl</text><text x="521.5999999999999" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">soft_trigger_logic · 环形预触发缓冲</text><rect x="690.8" y="102" width="298.4" height="64" rx="11" fill="#862e9c"/><text x="840" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB 传输层</text><text x="840" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb 异步环 32×256 KiB ／ CH375 内核缓冲</text><rect x="1009.1999999999998" y="102" width="298.4" height="64" rx="11" fill="#475569"/><text x="1158.3999999999999" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 固件</text><text x="1158.3999999999999" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 命令 · EP 0x82 数据流</text><rect x="1327.6" y="102" width="298.4" height="64" rx="11" fill="#1971c2"/><text x="1476.8" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">会话 → PulseView</text><text x="1476.8" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="203.2" y1="166" x2="203.2" y2="1857" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="521.5999999999999" y1="166" x2="521.5999999999999" y2="1857" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="840" y1="166" x2="840" y2="1857" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1158.3999999999999" y1="166" x2="1158.3999999999999" y2="1857" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1476.8" y1="166" x2="1476.8" y2="1857" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="52.86000000000007" y="198" width="619.0799999999998" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="54.86000000000007" y="204" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="67.86000000000007" y="217.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="88.86000000000007" y="218" font-size="15.5" fill="#1e293b">soft_trigger_logic_check(stl, work + processed_samples × unitsize, len − …,</text>
+<text x="88.86000000000007" y="239" font-size="15.5" fill="#1e293b">&amp;pre_trigger_samples)</text>
+<line x1="203.2" y1="256" x2="509.5999999999999" y2="256" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,256 509.5999999999999,249.8 509.5999999999999,262.2" fill="#27364a"/>
+<circle cx="203.2" cy="256" r="3.6" fill="#27364a"/>
+<path d="M 521.5999999999999 281 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,325 533.5999999999999,318.8 533.5999999999999,331.2" fill="#27364a"/>
+<rect x="595.5999999999999" y="283" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="608.5999999999999" y="296.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="629.5999999999999" y="297" font-size="15.5" fill="#1e293b">samples_until_armed &gt; 0？先只填空预触发环形缓冲（pre_trigger_append），并用最后吞掉的采样更新边沿参考</text>
+<text x="629.5999999999999" y="318" font-size="15.5" fill="#1e293b">prev_sample</text>
+<rect x="286.5999999999999" y="345" width="470" height="60" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="287.5999999999999" y="346" width="5" height="58" rx="2.5" fill="#3b82f6"/>
+<text x="303.5999999999999" y="369.5" font-size="14.3" fill="#334155">构造时 arm_when_full = FALSE → 从第 1 个采样起就允许匹配；预</text>
+<text x="303.5999999999999" y="391" font-size="14.3" fill="#334155">触发窗没满就命中同样接受，窗口按实际已收到的数据计。</text>
+<path d="M 521.5999999999999 425 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,469 533.5999999999999,462.8 533.5999999999999,475.2" fill="#27364a"/>
+<rect x="595.5999999999999" y="427" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="608.5999999999999" y="440.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="629.5999999999999" y="441" font-size="15.5" fill="#1e293b">匹配扫描：AVX2 → SSE2 → 标量（运行时分派）；每个采样做若干位掩码测试（相等 / 边沿 / 上升 / 下降）+ 多级触发状态</text>
+<text x="629.5999999999999" y="462" font-size="15.5" fill="#1e293b">机 → 首个命中的下标 offset</text>
+<rect x="286.5999999999999" y="489" width="470" height="124.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="287.5999999999999" y="490" width="5" height="122.5" rx="2.5" fill="#d99a1e"/>
+<text x="303.5999999999999" y="513.5" font-size="14.3" fill="#334155">毛刺滤波（非 filter_output 模式时）：先在软触发内部对缓冲做一</text>
+<text x="303.5999999999999" y="535" font-size="14.3" fill="#334155">遍 sr_logic_filter_transform，再在滤波后样本上匹配，并按 lag</text>
+<text x="303.5999999999999" y="556.5" font-size="14.3" fill="#334155">把输出下标平移回原始位置。</text>
+<text x="303.5999999999999" y="578" font-size="14.3" fill="#334155">多级触发无法回卷滤波状态 → 该场景触发退化为按原始信号判定（只</text>
+<text x="303.5999999999999" y="599.5" font-size="14.3" fill="#334155">记一条 warn），会话数据仍按需滤波。</text>
+<rect x="24" y="637.5" width="1632" height="1193.5" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="637.5" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="654" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="655" font-size="13.8" font-weight="600" fill="#c2740c">[offset == −1：本块内没有命中]</text>
+<rect x="315.895" y="667.5" width="93.00999999999999" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="317.895" y="673.5" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="330.895" y="687" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="351.895" y="687.5" font-size="15.5" fill="#5b6b82">返回 −1</text>
+<line x1="521.5999999999999" y1="704.5" x2="215.2" y2="704.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="203.2,704.5 215.2,698.3 215.2,710.7" fill="#6b7c93"/>
+<circle cx="521.5999999999999" cy="704.5" r="3.6" fill="#6b7c93"/>
+<path d="M 203.2 729.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,759.5 215.2,753.3 215.2,765.7" fill="#27364a"/>
+<rect x="277.2" y="731.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="745" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="311.2" y="745.5" font-size="15.5" fill="#1e293b">本块不送会话；预触发窗已随本块更新 → 解锁 → 检查采样上限 → 读下一块</text>
+<line x1="24" y1="783.5" x2="1656" y2="783.5" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="805.5" font-size="13.8" font-weight="600" fill="#c2740c">[offset ≥ 0：命中]</text>
+<rect x="139.505" y="809.5" width="445.78999999999996" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="141.505" y="815.5" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="154.505" y="829" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="175.505" y="829.5" font-size="15.5" fill="#5b6b82">返回 offset；预触发窗里已有 pre_trigger_fill 字节待送</text>
+<line x1="521.5999999999999" y1="846.5" x2="215.2" y2="846.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="203.2,846.5 215.2,840.3 215.2,852.7" fill="#6b7c93"/>
+<circle cx="521.5999999999999" cy="846.5" r="3.6" fill="#6b7c93"/>
+<rect x="24" y="875.5" width="1632" height="346.5" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="875.5" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="892" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="893" font-size="13.8" font-weight="600" fill="#7c3aed">while (soft_trigger_logic_pre_trigger_pending(stl) &gt; 0)　—— 预触发窗口按 8 MiB 切片冲洗</text>
+<rect x="435.755" y="905.5" width="808.49" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="437.755" y="911.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="450.755" y="925" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="471.755" y="925.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_send_pre_trigger(stl, 8 MiB) → SR_DF_LOGIC 切片（每片 ≤ 8 MiB，按整采样切齐）</text>
+<line x1="203.2" y1="942.5" x2="1464.8" y2="942.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,942.5 1464.8,936.3 1464.8,948.7" fill="#27364a"/>
+<circle cx="203.2" cy="942.5" r="3.6" fill="#27364a"/>
+<rect x="123.09000000000032" y="957.5" width="797.0199999999994" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="125.09000000000032" y="963.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="138.09000000000032" y="977" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="159.09000000000032" y="977.5" font-size="15.5" fill="#1e293b">drain_device_into_queue()：只要 query 显示有数据 → read_endpoint →（可选滤波）→ push 进 deferred</text>
+<text x="159.09000000000032" y="998.5" font-size="15.5" fill="#1e293b">队列（不送会话）</text>
+<line x1="203.2" y1="1015.5" x2="828" y2="1015.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="840,1015.5 828,1009.3 828,1021.7" fill="#27364a"/>
+<circle cx="203.2" cy="1015.5" r="3.6" fill="#27364a"/>
+<rect x="639.1999999999999" y="1036.5" width="720" height="167.5" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="640.1999999999999" y="1037.5" width="5" height="165.5" rx="2.5" fill="#dc2626"/>
+<text x="656.1999999999999" y="1061" font-size="14.3" fill="#334155">冲洗期间设备仍在全速上行：整窗一次性送会话时实测阻塞可达 0.7 s 以上，而设备侧 16 块缓冲只有 16 ×</text>
+<text x="656.1999999999999" y="1082.5" font-size="14.3" fill="#334155">16 KiB = 256 KiB（200 MB/s 下 ≈1.3 ms、400 MB/s 下 ≈0.66 ms）——瞬间写满，固件静默停采并复位指</text>
+<text x="656.1999999999999" y="1104" font-size="14.3" fill="#334155">针 → 后半段丢失。</text>
+<text x="656.1999999999999" y="1125.5" font-size="14.3" fill="#334155">固件：两条 UHSIF 线各 8 块 × 16 KiB（DEF_BUFF_SIZE = 16384；USBSS_EP2_Tx_Th0_Buf /</text>
+<text x="656.1999999999999" y="1147" font-size="14.3" fill="#334155">Th1_Buf 各 128 KiB）；usb_endp2uhsif_total ≥ 16 即进入 LOGIC_ADC_RAMOVER_Process()：关</text>
+<text x="656.1999999999999" y="1168.5" font-size="14.3" fill="#334155">UHSIF、复位指针，不发通知。</text>
+<text x="656.1999999999999" y="1190" font-size="14.3" fill="#334155">因此每送出一片 8 MiB 就回头把设备侧数据读进 deferred 队列：既不阻塞设备，也不丢数据。</text>
+<rect x="509.2249999999999" y="1234" width="661.5500000000003" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="511.2249999999999" y="1240" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="524.2249999999999" y="1253.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="545.2249999999999" y="1254" font-size="15.5" fill="#1e293b">std_session_send_df_trigger() → SR_DF_TRIGGER（触发标记在预触发窗之后发出）</text>
+<line x1="203.2" y1="1271" x2="1464.8" y2="1271" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1271 1464.8,1264.8 1464.8,1277.2" fill="#27364a"/>
+<circle cx="203.2" cy="1271" r="3.6" fill="#27364a"/>
+<path d="M 203.2 1296 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,1326 215.2,1319.8 215.2,1332.2" fill="#27364a"/>
+<rect x="277.2" y="1298" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="1311.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="311.2" y="1312" font-size="15.5" fill="#1e293b">last_query_time = last_read_time = now（冲洗期间没读设备，静默计时从此刻重新起算）</text>
+<rect x="496.98000000000025" y="1338" width="686.0399999999995" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="498.98000000000025" y="1344" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="511.98000000000025" y="1357.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="532.9800000000002" y="1358" font-size="15.5" fill="#1e293b">SR_DF_FRAME_BEGIN；frame_open = TRUE；sent_samples += pre_trigger_samples</text>
+<line x1="203.2" y1="1375" x2="1464.8" y2="1375" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1375 1464.8,1368.8 1464.8,1381.2" fill="#27364a"/>
+<circle cx="203.2" cy="1375" r="3.6" fill="#27364a"/>
+<rect x="458.2300000000003" y="1390" width="763.5399999999994" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="460.2300000000003" y="1396" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="473.2300000000003" y="1409.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="494.2300000000003" y="1410" font-size="15.5" fill="#1e293b">本块从 trigger_offset 起的采样 → SR_DF_LOGIC（按 limit_samples 截断）；sent_samples += n；</text>
+<text x="494.2300000000003" y="1431" font-size="15.5" fill="#1e293b">processed_samples += offset + n</text>
+<line x1="203.2" y1="1448" x2="1464.8" y2="1448" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1448 1464.8,1441.8 1464.8,1454.2" fill="#27364a"/>
+<circle cx="203.2" cy="1448" r="3.6" fill="#27364a"/>
+<rect x="24" y="1477" width="1632" height="206" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="1477" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="1493.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="1494.5" font-size="13.8" font-weight="600" fill="#7c3aed">deferred 队列非空 —— 把冲洗期间读到的数据按序补送出去</text>
+<rect x="552.935" y="1507" width="574.1300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="554.935" y="1513" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="567.935" y="1526.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="588.935" y="1527" font-size="15.5" fill="#1e293b">弹出一块 → SR_DF_LOGIC（受 limit_samples 截断；已满则丢弃余下队列）</text>
+<line x1="203.2" y1="1544" x2="1464.8" y2="1544" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1544 1464.8,1537.8 1464.8,1550.2" fill="#27364a"/>
+<circle cx="203.2" cy="1544" r="3.6" fill="#27364a"/>
+<rect x="24" y="1573" width="1632" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1573" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1589.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1590.5" font-size="13.8" font-weight="600" fill="#0e7490">[累计送出 ≥ 8 MiB]</text>
+<rect x="318.69999999999993" y="1603" width="405.8000000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="320.69999999999993" y="1609" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="333.69999999999993" y="1622.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="354.69999999999993" y="1623" font-size="15.5" fill="#1e293b">drain_device_into_queue() 再补充 deferred 队列</text>
+<line x1="203.2" y1="1640" x2="828" y2="1640" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="840,1640 828,1633.8 828,1646.2" fill="#27364a"/>
+<circle cx="203.2" cy="1640" r="3.6" fill="#27364a"/>
+<path d="M 203.2 1705 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,1735 215.2,1728.8 215.2,1741.2" fill="#27364a"/>
+<rect x="277.2" y="1707" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="1720.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="311.2" y="1721" font-size="15.5" fill="#1e293b">trigger_fired = TRUE —— 之后的缓冲走“已命中”分支，直接 la_send_data_proc() 送会话</text>
+<rect x="57" y="1753" width="1566" height="60" rx="7" fill="#ecfdf3" stroke="#86efac" stroke-width="1.2"/>
+<rect x="58" y="1754" width="5" height="58" rx="2.5" fill="#16a34a"/>
+<text x="74" y="1777.5" font-size="14.3" fill="#334155">送出的顺序严格为：预触发窗（≤ 预触发深度）→ SR_DF_TRIGGER → 触发点之后的数据；触发点右侧仍有完整数据。</text>
+<text x="74" y="1799" font-size="14.3" fill="#334155">pre_trigger_samples = capture_ratio% × limit_samples；预触发是主机保留命中点之前的数据，不是设备缓存。</text><text x="1642" y="1877" font-size="12" fill="#94a3b8" text-anchor="end">依据：libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.zh_CN.md</text></svg>

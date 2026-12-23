@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="2775" viewBox="0 0 1760 2775" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1760" height="2775" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">Figure 4 · The four ways a capture ends: full / the user clicks Stop / 500 ms of silence / out of memory</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok driver wch-ch32h417-libusb · every path ends in finish_acquisition(): 0xA3 sent once → join the read thread → SR_DF_END → tear the upload ring down</text><rect x="1606.04" y="28" width="115.96000000000001" height="26" rx="13" fill="#0f172a"/><text x="1664.02" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">Detailed · 4/5</text><rect x="54" y="102" width="258.6666666666667" height="64" rx="11" fill="#6c5ce7"/><text x="183.33333333333334" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI main thread</text><text x="183.33333333333334" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session (Qt event loop)</text><rect x="332.66666666666663" y="102" width="258.6666666666667" height="64" rx="11" fill="#0b7285"/><text x="462" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">PulseView sampling thread</text><text x="462" y="151" font-size="8.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sample_thread_proc → sr_session_start() → sr_session_run()</text><rect x="611.3333333333334" y="102" width="258.6666666666667" height="64" rx="11" fill="#2f9e44"/><text x="740.6666666666667" y="130" font-size="12.9" font-weight="700" fill="#ffffff" text-anchor="middle">Driver control flow (sampling thread)</text><text x="740.6666666666667" y="151" font-size="9.1" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="890" y="102" width="258.6666666666667" height="64" rx="11" fill="#e8590c"/><text x="1019.3333333333334" y="130" font-size="14.3" font-weight="700" fill="#ffffff" text-anchor="middle">Driver read thread ch32h417-read</text><text x="1019.3333333333334" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB read buffer</text><rect x="1168.6666666666667" y="102" width="258.6666666666667" height="64" rx="11" fill="#862e9c"/><text x="1298" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB transport</text><text x="1298" y="151" font-size="9.8" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb async ring 32×256 KiB / CH375 kernel buffer</text><rect x="1447.3333333333335" y="102" width="258.6666666666667" height="64" rx="11" fill="#475569"/><text x="1576.6666666666667" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 firmware</text><text x="1576.6666666666667" y="151" font-size="9.9" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 commands · EP 0x82 sample stream</text><line x1="183.33333333333334" y1="166" x2="183.33333333333334" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="462" y1="166" x2="462" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="740.6666666666667" y1="166" x2="740.6666666666667" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1019.3333333333334" y1="166" x2="1019.3333333333334" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1298" y1="166" x2="1298" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1576.6666666666667" y1="166" x2="1576.6666666666667" y2="2741" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">Path A &quot;Full&quot; — limit_samples / limit_frames reached; the read thread closes up by itself (automatic end)</text>
+<text x="1742" y="243" font-size="13.2" fill="#64748b" text-anchor="end">protocol.c: data_read_thread() tail → finish_acquisition()</text>
+<rect x="830.6816666666668" y="268" width="655.9699999999997" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="832.6816666666668" y="274" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="845.6816666666668" y="287.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="866.6816666666668" y="288" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC (the only stop of this session)</text>
+<line x1="1019.3333333333334" y1="305" x2="1286" y2="305" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,305 1286,298.8 1286,311.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="305" r="3.6" fill="#27364a"/>
+<rect x="1199.7133333333334" y="320" width="475.2400000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1201.7133333333334" y="326" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1214.7133333333334" y="339.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="1235.7133333333334" y="340" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B   [ A3 00 00 … 00 ] (no response)</text>
+<line x1="1298" y1="357" x2="1564.6666666666667" y2="357" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1576.6666666666667,357 1564.6666666666667,350.8 1564.6666666666667,363.2" fill="#27364a"/>
+<circle cx="1298" cy="357" r="3.6" fill="#27364a"/>
+<rect x="1067.2000000000007" y="372" width="684.7999999999994" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1069.2000000000007" y="378" width="26" height="18" rx="5" fill="#475569"/>
+<text x="1082.2000000000007" y="391.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="1103.2000000000007" y="392" font-size="15.5" fill="#5b6b82">stops the EP 0x82 stream; the firmware empties the parallel capture buffer as well</text>
+<line x1="1576.6666666666667" y1="409" x2="1310" y2="409" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1298,409 1310,402.8 1310,415.2" fill="#6b7c93"/>
+<circle cx="1576.6666666666667" cy="409" r="3.6" fill="#6b7c93"/>
+<rect x="862.1466666666669" y="424" width="593.0399999999997" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="864.1466666666669" y="430" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="877.1466666666669" y="443.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="898.1466666666669" y="444" font-size="15.5" fill="#1e293b">clear_buf_upload(pipe 2): drops what the ring / driver still holds unread</text>
+<line x1="1019.3333333333334" y1="461" x2="1286" y2="461" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,461 1286,454.8 1286,467.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="461" r="3.6" fill="#27364a"/>
+<path d="M 1019.3333333333334 486 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,530 1031.3333333333335,523.8 1031.3333333333335,536.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="488" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="501.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="1127.3333333333335" y="502" font-size="15.5" fill="#1e293b">acq_aborted = TRUE; g_free(buffer), g_free(filter_buf);</text>
+<text x="1127.3333333333335" y="523" font-size="15.5" fill="#1e293b">read_thread_timer_end() (restores timer resolution); the thread returns</text>
+<rect x="211.96833333333393" y="544" width="778.7299999999989" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="213.96833333333393" y="550" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="226.96833333333393" y="563.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="247.96833333333393" y="564" font-size="15.5" fill="#1e293b">5 ms timer acquisition_check_cb(): sees acq_aborted == TRUE → sr_dev_acquisition_stop(sdi) →</text>
+<text x="247.96833333333393" y="585" font-size="15.5" fill="#1e293b">dev_acquisition_stop() → ch32h417_libusb_acquisition_stop()</text>
+<line x1="462" y1="602" x2="728.6666666666667" y2="602" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,602 728.6666666666667,595.8 728.6666666666667,608.2" fill="#27364a"/>
+<circle cx="462" cy="602" r="3.6" fill="#27364a"/>
+<path d="M 740.6666666666667 627 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,671 752.6666666666667,664.8 752.6666666666667,677.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="629" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="642.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="848.6666666666667" y="643" font-size="15.5" fill="#1e293b">finish_acquisition() ① send_stop_command_once(): stop_sent is already TRUE → 0xA3 is not sent again (the</text>
+<text x="848.6666666666667" y="664" font-size="15.5" fill="#1e293b">protocol allows one stop per session)</text>
+<path d="M 740.6666666666667 695 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,725 752.6666666666667,718.8 752.6666666666667,731.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="697" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="710.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="848.6666666666667" y="711" font-size="15.5" fill="#1e293b">② sr_session_source_remove(timer)   ③ g_thread_join(read_thread) waits for the read thread to really exit</text>
+<rect x="227.46833333333382" y="737" width="747.7299999999991" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="229.46833333333382" y="743" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="242.46833333333382" y="756.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="263.4683333333338" y="757" font-size="15.5" fill="#1e293b">④ std_session_send_df_end() → SR_DF_END (reaches the session through the data callback:</text>
+<text x="263.4683333333338" y="778" font-size="15.5" fill="#1e293b">running = FALSE → g_main_loop_quit)</text>
+<line x1="740.6666666666667" y1="795" x2="474" y2="795" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,795 474,788.8 474,801.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="795" r="3.6" fill="#27364a"/>
+<rect x="697.0833333333336" y="810" width="644.4999999999995" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="699.0833333333336" y="816" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="712.0833333333336" y="829.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="733.0833333333336" y="830" font-size="15.5" fill="#1e293b">⑤ stop_upload_ring(): set_buf_upload_ex(0, pipe 2) tears the upload ring down;</text>
+<text x="733.0833333333336" y="851" font-size="15.5" fill="#1e293b">soft_trigger_logic_free(stl)</text>
+<line x1="740.6666666666667" y1="868" x2="1286" y2="868" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,868 1286,861.8 1286,874.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="868" r="3.6" fill="#27364a"/>
+<path d="M 462 893 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,937 474,930.8 474,943.2" fill="#27364a"/>
+<rect x="536" y="895" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="908.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="570" y="909" font-size="15.5" fill="#1e293b">device_-&gt;run() returns → set_capture_state(Stopped) → data_held_ = TRUE, data_saved_ = FALSE →</text>
+<text x="570" y="930" font-size="15.5" fill="#1e293b">free_unused_memory()</text>
+<rect x="24" y="965" width="1712" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="965" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="981.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="982.5" font-size="13.8" font-weight="600" fill="#0e7490">[&quot;repeat capture&quot; is ticked and the capture did not end because the link stopped]</text>
+<path d="M 462 1005 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1035 474,1028.8 474,1041.2" fill="#27364a"/>
+<rect x="536" y="1007" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="1020.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="570" y="1021" font-size="15.5" fill="#1e293b">on_notify_acq_done() → sampling_thread_.join() → start_capture() runs another round (back to Figure 1)</text>
+<rect x="0" y="1087" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1087" width="6" height="38" fill="#475569"/>
+<text x="20" y="1112.5" font-size="17" font-weight="700" fill="#0f172a">Path B &quot;The user clicks Stop&quot; — started by the GUI thread, finished in the sampling thread's GLib main loop</text>
+<text x="1742" y="1112" font-size="13.2" fill="#64748b" text-anchor="end">session.cpp: stop_capture() · libsigrok/src/session.c: sr_session_stop()</text>
+<rect x="48.46666666666658" y="1137" width="548.4000000000002" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="50.46666666666658" y="1143" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="63.46666666666658" y="1156.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="84.46666666666658" y="1157" font-size="15.5" fill="#1e293b">Session::stop_capture() → device_-&gt;stop() → sr_session_stop() →</text>
+<text x="84.46666666666658" y="1178" font-size="15.5" fill="#1e293b">g_main_context_invoke(session_stop_sync)</text>
+<line x1="183.33333333333334" y1="1195" x2="450" y2="1195" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1195 450,1188.8 450,1201.2" fill="#27364a"/>
+<circle cx="183.33333333333334" cy="1195" r="3.6" fill="#27364a"/>
+<path d="M 462 1220 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1250 474,1243.8 474,1256.2" fill="#27364a"/>
+<rect x="536" y="1222" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="1235.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="570" y="1236" font-size="15.5" fill="#1e293b">session_stop_sync(): sr_dev_acquisition_stop(sdi) → finish_acquisition()</text>
+<rect x="24" y="1276" width="1712" height="142" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1276" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1292.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1293.5" font-size="13.8" font-weight="600" fill="#0e7490">[the read thread has not sent 0xA3 yet]</text>
+<rect x="812.0933333333332" y="1306" width="414.4800000000003" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="814.0933333333332" y="1312" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.0933333333332" y="1325.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="848.0933333333332" y="1326" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC</text>
+<line x1="740.6666666666667" y1="1343" x2="1286" y2="1343" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,1343 1286,1336.8 1286,1349.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="1343" r="3.6" fill="#27364a"/>
+<rect x="1326.0383333333334" y="1358" width="222.5900000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1328.0383333333334" y="1364" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1341.0383333333334" y="1377.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="1362.0383333333334" y="1378" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B</text>
+<line x1="1298" y1="1395" x2="1564.6666666666667" y2="1395" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1576.6666666666667,1395 1564.6666666666667,1388.8 1564.6666666666667,1401.2" fill="#27364a"/>
+<circle cx="1298" cy="1395" r="3.6" fill="#27364a"/>
+<path d="M 740.6666666666667 1440 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,1484 752.6666666666667,1477.8 752.6666666666667,1490.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="1442" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="1455.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="848.6666666666667" y="1456" font-size="15.5" fill="#1e293b">then steps ②–⑤ of path A: remove the timer → join the read thread → SR_DF_END → tear the upload ring down →</text>
+<text x="848.6666666666667" y="1477" font-size="15.5" fill="#1e293b">free the trigger logic</text>
+<rect x="8" y="1498" width="773.149999999999" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="10" y="1504" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="23" y="1517.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="44" y="1518" font-size="15.5" fill="#1e293b">sampling_thread_.join() waits for the sampling thread to leave the main loop → the button goes</text>
+<text x="44" y="1539" font-size="15.5" fill="#1e293b">back to Start (capture_state = Stopped)</text>
+<line x1="183.33333333333334" y1="1556" x2="450" y2="1556" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1556 450,1549.8 450,1562.2" fill="#27364a"/>
+<circle cx="183.33333333333334" cy="1556" r="3.6" fill="#27364a"/>
+<rect x="0" y="1591" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1591" width="6" height="38" fill="#475569"/>
+<text x="20" y="1616.5" font-size="17" font-weight="700" fill="#0f172a">Path C &quot;No data for 500 ms&quot; — board key stop / rate beyond what the link carries / board unplugged</text>
+<text x="1742" y="1616" font-size="13.2" fill="#64748b" text-anchor="end">the link_dead branch of the read thread</text>
+<path d="M 1019.3333333333334 1651 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1695 1031.3333333333335,1688.8 1031.3333333333335,1701.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1653" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1666.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="1127.3333333333335" y="1667" font-size="15.5" fill="#1e293b">query fails, transfer_count == 0 or read fails for ≥ 500 ms → link_dead = TRUE,</text>
+<text x="1127.3333333333335" y="1688" font-size="15.5" fill="#1e293b">leaves the main loop</text>
+<rect x="759.0716666666672" y="1709" width="799.189999999999" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="761.0716666666672" y="1715" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="774.0716666666672" y="1728.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="795.0716666666672" y="1729" font-size="15.5" fill="#1e293b">key_seq_changed(): timeout 20 ms for this call → 0xA4 GET_LOGIC_PARAMS → 0xB4 [width, divider,</text>
+<text x="795.0716666666672" y="1750" font-size="15.5" fill="#1e293b">key count] → back to 500 ms</text>
+<line x1="1019.3333333333334" y1="1767" x2="1286" y2="1767" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,1767 1286,1760.8 1286,1773.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="1767" r="3.6" fill="#27364a"/>
+<rect x="24" y="1796" width="1712" height="212" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="1796" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="1812.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="1813.5" font-size="13.8" font-weight="600" fill="#c2740c">[key count ≠ last_key_seq]</text>
+<path d="M 1019.3333333333334 1836 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1880 1031.3333333333335,1873.8 1031.3333333333335,1886.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1838" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1851.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="1127.3333333333335" y="1852" font-size="15.5" fill="#1e293b">link_stop_reason = LINK_STOP_NONE — taken as a stop from the board key (no</text>
+<text x="1127.3333333333335" y="1873" font-size="15.5" fill="#1e293b">link complaint, and the user is not sent off to lower the sample rate)</text>
+<line x1="24" y1="1906" x2="1736" y2="1906" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="1928" font-size="13.8" font-weight="600" fill="#c2740c">[count unchanged / firmware without a key count]</text>
+<path d="M 1019.3333333333334 1942 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1986 1031.3333333333335,1979.8 1031.3333333333335,1992.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1944" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1957.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="1127.3333333333335" y="1958" font-size="15.5" fill="#1e293b">link_stop_reason = LINK_STOP_NO_DATA — the link cannot carry this sample</text>
+<text x="1127.3333333333335" y="1979" font-size="15.5" fill="#1e293b">rate, or the device is gone</text>
+<rect x="901.8266666666666" y="2020" width="513.6800000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="903.8266666666666" y="2026" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="916.8266666666666" y="2039.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">23</text>
+<text x="937.8266666666666" y="2040" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3; clear_buf_upload(pipe 2)</text>
+<line x1="1019.3333333333334" y1="2057" x2="1286" y2="2057" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,2057 1286,2050.8 1286,2063.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="2057" r="3.6" fill="#27364a"/>
+<path d="M 1019.3333333333334 2082 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,2126 1031.3333333333335,2119.8 1031.3333333333335,2132.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="2084" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="2097.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">24</text>
+<text x="1127.3333333333335" y="2098" font-size="15.5" fill="#1e293b">link_rate = bytes received / elapsed; stat_rate = link_rate; stat_need =</text>
+<text x="1127.3333333333335" y="2119" font-size="15.5" fill="#1e293b">samplerate × unitsize; logs it at info level; acq_aborted = TRUE; return</text>
+<path d="M 462 2150 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,2180 474,2173.8 474,2186.2" fill="#27364a"/>
+<rect x="536" y="2152" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="2165.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">25</text>
+<text x="570" y="2166" font-size="15.5" fill="#1e293b">5 ms timer → finish_acquisition() (same ending as path A)</text>
+<path d="M 183.33333333333334 2202 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="183.33333333333334,2232 195.33333333333334,2225.8 195.33333333333334,2238.2" fill="#27364a"/>
+<rect x="257.33333333333337" y="2204" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="270.33333333333337" y="2217.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">26</text>
+<text x="291.33333333333337" y="2218" font-size="15.5" fill="#1e293b">report_link_stop_reason(): the UI explains why the link stopped and clears the &quot;repeat capture&quot; flag</text>
+<rect x="1127.3333333333335" y="2250" width="620" height="167.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1128.3333333333335" y="2251" width="5" height="165.5" rx="2.5" fill="#d99a1e"/>
+<text x="1144.3333333333335" y="2274.5" font-size="14.3" fill="#334155">If byte 3 of 0xA0 has KEY = 1: a press of the board key during the capture stops</text>
+<text x="1144.3333333333335" y="2296" font-size="14.3" fill="#334155">sampling on the device side, and the host only sees the data stop (no notification</text>
+<text x="1144.3333333333335" y="2317.5" font-size="14.3" fill="#334155">at all) → this path; the key count from 0xA4 tells the two causes apart.</text>
+<text x="1144.3333333333335" y="2339" font-size="14.3" fill="#334155">The device buffer is 16 blocks × 16 KiB = 256 KiB (full in ≈1.3 ms at 200 MB/s, ≈</text>
+<text x="1144.3333333333335" y="2360.5" font-size="14.3" fill="#334155">0.66 ms at 400 MB/s): when the host stops reading and it fills up, the firmware</text>
+<text x="1144.3333333333335" y="2382" font-size="14.3" fill="#334155">likewise stops sampling without a word and resets its pointers. That is the other</text>
+<text x="1144.3333333333335" y="2403.5" font-size="14.3" fill="#334155">reason the 500 ms no-data check has to stay.</text>
+<rect x="0" y="2447.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="2447.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="2473" font-size="17" font-weight="700" fill="#0f172a">Path D &quot;Out of memory&quot; — PulseView stops the capture itself</text>
+<text x="1742" y="2472.5" font-size="13.2" fill="#64748b" text-anchor="end">pulseview/pv/session.cpp: feed_in_logic()</text>
+<path d="M 1019.3333333333334 2507.5 h 58 v 86 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,2593.5 1031.3333333333335,2587.3 1031.3333333333335,2599.7" fill="#27364a"/>
+<rect x="1093.3333333333335" y="2509.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="2523" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">27</text>
+<text x="1127.3333333333335" y="2523.5" font-size="15.5" fill="#1e293b">PulseView Session::feed_in_logic() (runs in the read thread): checks the free</text>
+<text x="1127.3333333333335" y="2544.5" font-size="15.5" fill="#1e293b">memory every MemoryCheckInterval logic packets; below</text>
+<text x="1127.3333333333335" y="2565.5" font-size="15.5" fill="#1e293b">MemoryStopThreshold → out_of_memory_ = TRUE → memory_exhausted signal</text>
+<text x="1127.3333333333335" y="2586.5" font-size="15.5" fill="#1e293b">→ the UI stops through path B</text>
+<rect x="709.3333333333334" y="2613.5" width="620" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="710.3333333333334" y="2614.5" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="726.3333333333334" y="2638" font-size="14.3" fill="#334155">Session and decoders both consume the data synchronously inside</text>
+<text x="726.3333333333334" y="2659.5" font-size="14.3" fill="#334155">sr_session_send(); anything slow there stretches the gap between two</text>
+<text x="726.3333333333334" y="2681" font-size="14.3" fill="#334155">read_endpoint calls. The worst read gap the driver reports every second exists to</text>
+<text x="726.3333333333334" y="2702.5" font-size="14.3" fill="#334155">expose stalls like these.</text><text x="1722" y="2761" font-size="12" fill="#94a3b8" text-anchor="end">Sources: libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.md</text></svg>

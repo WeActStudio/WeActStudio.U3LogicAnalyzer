@@ -36,10 +36,14 @@ sudo ./install_udev_rules.sh      # open the device without root (once)
 |---|---|
 | [doc/usage.md](doc/usage.md) | Connecting a board, capturing, device options, reading the waveform, protocol decoders, saving and exporting, sessions, firmware update, agent setup, troubleshooting. The installer also carries both PDFs ([English](doc/U3LogicAnalyzer-UsageGuide.pdf) / [中文](doc/U3LogicAnalyzer-UsageGuide.zh_CN.pdf)), opened from Help → User Guide |
 | [doc/building.md](doc/building.md) | Dependencies, building on Windows, Linux and macOS, running from the build tree, packaging (including the dmg), udev rules, FX2 firmware, adding a driver, build problems |
+| [doc/building-android.md](doc/building-android.md) | Building for Android (arm64): environment, dependency stack and cross toolchain, packaging the APK, the Android project layout, the touch test tool, known limitations |
 | [doc/mcp-server.md](doc/mcp-server.md) | Client configuration, tool list, typical workflow, troubleshooting |
 | [doc/protocol.md](doc/protocol.md) | The USB interface of the device: endpoints and packet formats, command set, sample-data layout, sample-rate encoding, threshold, trigger and pre-trigger, board key and indicator, the sequence of one acquisition. Enough to implement a host without reading the driver |
+| [doc/filter_logic.md](doc/filter_logic.md) | The channel (glitch) filter as the software implements it, for maintainers: the rule and its state, the SIMD paths, trigger filtering, `filter_output`, the display filter, speed figures, tests, limits |
+| [doc/acquisition-sequence.md](doc/acquisition-sequence.md) | One logic capture in sequence diagrams, for maintainers: threads, USB commands and responses, buffer levels, the software trigger and pre-trigger, the four ways a capture ends |
+| [doc/decoder-glossary.md](doc/decoder-glossary.md) | The Chinese terms used in the decoder descriptions; the reference the translations are checked against (in Chinese) |
 
-中文文档：[使用说明](doc/usage.zh_CN.md) · [构建说明](doc/building.zh_CN.md) · [USB 协议](doc/protocol.zh_CN.md)
+中文文档：[使用说明](doc/usage.zh_CN.md) · [构建说明](doc/building.zh_CN.md) · [Android 构建](doc/building-android.zh_CN.md) · [MCP Server](doc/mcp-server.zh_CN.md) · [USB 协议](doc/protocol.zh_CN.md) · [毛刺滤波](doc/filter_logic.zh_CN.md) · [采集时序](doc/acquisition-sequence.zh_CN.md)
 
 ## Platforms
 

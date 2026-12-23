@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1871" viewBox="0 0 1560 1871" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1560" height="1871" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">图 0 · 采集之前：枚举 → 打开设备 → 配置项何时真正下发</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer · 逻辑分析模式 · 固件协议 v2 · 传输层 wch-ch32h417-libusb（Windows 默认后端 wch-ch32h417 流程相同，仅传输层换成 CH375WDM）</text><rect x="1420.08" y="28" width="101.92" height="26" rx="13" fill="#0f172a"/><text x="1471.04" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">详细版 · 0/5</text><rect x="63" y="102" width="330" height="64" rx="11" fill="#6c5ce7"/><text x="228" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI 主线程</text><text x="228" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session（Qt 事件循环）</text><rect x="431" y="102" width="330" height="64" rx="11" fill="#2f9e44"/><text x="596" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">驱动控制流（采样线程内）</text><text x="596" y="151" font-size="11.7" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="799" y="102" width="330" height="64" rx="11" fill="#862e9c"/><text x="964" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB 传输层</text><text x="964" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb 异步环 32×256 KiB ／ CH375 内核缓冲</text><rect x="1167" y="102" width="330" height="64" rx="11" fill="#475569"/><text x="1332" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 固件</text><text x="1332" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 命令 · EP 0x82 数据流</text><line x1="228" y1="166" x2="228" y2="1837" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="596" y1="166" x2="596" y2="1837" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="964" y1="166" x2="964" y2="1837" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1332" y1="166" x2="1332" y2="1837" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1560" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">阶段 A 「扫描与打开」——机型识别、链路判定、按键基线</text>
+<text x="1542" y="243" font-size="13.2" fill="#64748b" text-anchor="end">api.c: scan() / dev_open()</text>
+<path d="M 596 278 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,322 608,315.8 608,328.2" fill="#27364a"/>
+<rect x="670" y="280" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="293.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="704" y="294" font-size="15.5" fill="#1e293b">scan(): libusb 枚举 VID 0x1A86 / PID 0x5537；按序列号前缀判机型（b5 = WeAct Studio Logic Analyzer V2）；生</text>
+<text x="704" y="315" font-size="15.5" fill="#1e293b">成 sdi，默认逻辑模式</text>
+<rect x="193.44499999999994" y="336" width="437.1100000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="195.44499999999994" y="342" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="208.44499999999994" y="355.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="229.44499999999994" y="356" font-size="15.5" fill="#1e293b">用户选中设备并打开 → sr_dev_open(sdi) → dev_open()</text>
+<line x1="228" y1="373" x2="584" y2="373" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,373 584,366.8 584,379.2" fill="#27364a"/>
+<circle cx="228" cy="373" r="3.6" fill="#27364a"/>
+<rect x="386.45" y="388" width="787.1" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="388.45" y="394" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="401.45" y="407.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="422.45" y="408" font-size="15.5" fill="#1e293b">ch32h417_libusb_open_device(index)；init_comm_params(): 先 flush 命令端点，再把四个超时统一设</text>
+<text x="422.45" y="429" font-size="15.5" fill="#1e293b">500 ms（USB_TIMEOUT）</text>
+<line x1="596" y1="446" x2="952" y2="446" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,446 952,439.8 952,452.2" fill="#27364a"/>
+<circle cx="596" cy="446" r="3.6" fill="#27364a"/>
+<path d="M 596 471 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,501 608,494.8 608,507.2" fill="#27364a"/>
+<rect x="670" y="473" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="486.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="704" y="487" font-size="15.5" fill="#1e293b">g_usleep(50 ms) 等上电枚举稳定 → 读 18 字节设备描述符 → bcdUSB = descr[2] | descr[3]&lt;&lt;8</text>
+<rect x="1003.845" y="513" width="288.31000000000006" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1005.845" y="519" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1018.845" y="532.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="1039.845" y="533" font-size="15.5" fill="#1e293b">GET_DESCRIPTOR（设备描述符）</text>
+<line x1="964" y1="550" x2="1320" y2="550" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,550 1320,543.8 1320,556.2" fill="#27364a"/>
+<circle cx="964" cy="550" r="3.6" fill="#27364a"/>
+<rect x="966.025" y="565" width="363.9500000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="968.025" y="571" width="26" height="18" rx="5" fill="#475569"/>
+<text x="981.025" y="584.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="1002.025" y="585" font-size="15.5" fill="#5b6b82">bcdUSB = 0x0300（超速）或 0x0200（高速）</text>
+<line x1="1332" y1="602" x2="976" y2="602" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="964,602 976,595.8 976,608.2" fill="#6b7c93"/>
+<circle cx="1332" cy="602" r="3.6" fill="#6b7c93"/>
+<rect x="425" y="623" width="710" height="146" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="426" y="624" width="5" height="144" rx="2.5" fill="#3b82f6"/>
+<text x="442" y="647.5" font-size="14.3" fill="#334155">bcdUSB ≥ 0x0300 → is_usb2 = FALSE → 采样率表 = USB 3.0 超速 25 档（索引 0x00 = 200 MHz … 0x18</text>
+<text x="442" y="669" font-size="14.3" fill="#334155">= 4 MHz）；</text>
+<text x="442" y="690.5" font-size="14.3" fill="#334155">bcdUSB = 0x0200 → is_usb2 = TRUE → 8ch 表 8 档（40 MHz 起）/ 16ch 表 6 档（20 MHz 起）；</text>
+<text x="442" y="712" font-size="14.3" fill="#334155">cur_samplerate 默认取表首项。</text>
+<text x="442" y="733.5" font-size="14.3" fill="#334155">注意：采样率索引与链路模式、通道数绑定；USB 2.0 下用了超速表的索引，固件不会报错，只会得到错误</text>
+<text x="442" y="755" font-size="14.3" fill="#334155">的实际采样率。</text>
+<rect x="381.9550000000005" y="779" width="796.089999999999" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="383.9550000000005" y="785" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="396.9550000000005" y="798.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="417.9550000000005" y="799" font-size="15.5" fill="#1e293b">0xA4 GET_LOGIC_PARAMS → 0xB4 [采样宽度, 分频索引, 按键计数]（固件 v1 仅回 2 字节 → key_available</text>
+<text x="417.9550000000005" y="820" font-size="15.5" fill="#1e293b">= FALSE）</text>
+<line x1="596" y1="837" x2="952" y2="837" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,837 952,830.8 952,843.2" fill="#27364a"/>
+<circle cx="596" cy="837" r="3.6" fill="#27364a"/>
+<path d="M 596 862 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,892 608,885.8 608,898.2" fill="#27364a"/>
+<rect x="670" y="864" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="683" y="877.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="704" y="878" font-size="15.5" fill="#1e293b">把读回的按键计数存入 key_seq = last_key_seq 作为基线（之后差值才算一次新按键）</text>
+<rect x="0" y="924" width="1560" height="38" fill="#eef2f7"/>
+<rect x="0" y="924" width="6" height="38" fill="#475569"/>
+<text x="20" y="949.5" font-size="17" font-weight="700" fill="#0f172a">阶段 B 「配置项 config_set」——哪些只改内存，哪些立刻走 USB 命令</text>
+<text x="1542" y="949" font-size="13.2" fill="#64748b" text-anchor="end">api.c: config_set()</text>
+<rect x="361" y="980" width="470" height="146" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="362" y="981" width="5" height="144" rx="2.5" fill="#d99a1e"/>
+<text x="378" y="1004.5" font-size="14.3" fill="#334155">只写入 devc（不发命令）：samplerate → cur_samplerate；</text>
+<text x="378" y="1026" font-size="14.3" fill="#334155">channel count → sample_width（≤8ch: 0x08，&gt;8ch: 0x10）；</text>
+<text x="378" y="1047.5" font-size="14.3" fill="#334155">trigger、capture_ratio；</text>
+<text x="378" y="1069" font-size="14.3" fill="#334155">filter widths（每通道毛刺滤波宽度，0 = 不过滤）、</text>
+<text x="378" y="1090.5" font-size="14.3" fill="#334155">filter_output；key_stop_enabled。真正下发集中在</text>
+<text x="378" y="1112" font-size="14.3" fill="#334155">acquisition_start()（见图 1）。</text>
+<rect x="388.1550000000003" y="1136" width="783.6899999999994" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="390.1550000000003" y="1142" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="403.1550000000003" y="1155.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="424.1550000000003" y="1156" font-size="15.5" fill="#1e293b">阈值（voltage_threshold / buffer_threshold 二选一）→ 0xA1 SET_LOGIC_LEVEL · len=2 · [高字节,</text>
+<text x="424.1550000000003" y="1177" font-size="15.5" fill="#1e293b">低字节] 大端 16 位</text>
+<line x1="596" y1="1194" x2="952" y2="1194" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1194 952,1187.8 952,1200.2" fill="#27364a"/>
+<circle cx="596" cy="1194" r="3.6" fill="#27364a"/>
+<rect x="1036.705" y="1209" width="222.5900000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1038.705" y="1215" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1051.705" y="1228.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="1072.705" y="1229" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B</text>
+<line x1="964" y1="1246" x2="1320" y2="1246" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1246 1320,1239.8 1320,1252.2" fill="#27364a"/>
+<circle cx="964" cy="1246" r="3.6" fill="#27364a"/>
+<rect x="1041.2" y="1261" width="213.60000000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1043.2" y="1267" width="26" height="18" rx="5" fill="#475569"/>
+<text x="1056.2" y="1280.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="1077.2" y="1281" font-size="15.5" fill="#5b6b82">0xB1 应答（状态 0x00）</text>
+<line x1="1332" y1="1298" x2="976" y2="1298" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="964,1298 976,1291.8 976,1304.2" fill="#6b7c93"/>
+<circle cx="1332" cy="1298" r="3.6" fill="#6b7c93"/>
+<rect x="1078" y="1319" width="470" height="146" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1079" y="1320" width="5" height="144" rx="2.5" fill="#d99a1e"/>
+<text x="1095" y="1343.5" font-size="14.3" fill="#334155">编码由最高位区分：0x8000 | (V×10) 为直连模式（缓冲板输入 1.0–</text>
+<text x="1095" y="1365" font-size="14.3" fill="#334155">3.3 V，DAC = 4095 − 值×4095÷33）；</text>
+<text x="1095" y="1386.5" font-size="14.3" fill="#334155">最高位清 0 为分压模式查表参数 0–1024（引脚电平 0.8–2.3 V，越界</text>
+<text x="1095" y="1408" font-size="14.3" fill="#334155">钳位）。两者写同一个 DAC，同一次配置只能二选一。</text>
+<text x="1095" y="1429.5" font-size="14.3" fill="#334155">回读用 0xA5 → 0xB5，返回最近一次写入的原始 16 位值（大端拼装），</text>
+<text x="1095" y="1451" font-size="14.3" fill="#334155">未解码；上电默认分压 2.3 V 但回读为 0。</text>
+<rect x="444.4200000000002" y="1475" width="671.1599999999996" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="446.4200000000002" y="1481" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="459.4200000000002" y="1494.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="480.4200000000002" y="1495" font-size="15.5" fill="#1e293b">指示灯亮度（固件 ≥ v2）→ 0xAF SET_LED_BRIGHT · len=1 · 百分比 0–100 → 0xBF 应答</text>
+<line x1="596" y1="1512" x2="952" y2="1512" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1512 952,1505.8 952,1518.2" fill="#27364a"/>
+<circle cx="596" cy="1512" r="3.6" fill="#27364a"/>
+<rect x="391.1000000000001" y="1527" width="777.7999999999998" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="393.1000000000001" y="1533" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="406.1000000000001" y="1546.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="427.1000000000001" y="1547" font-size="15.5" fill="#1e293b">版本按需读取 → 0xAC GET_VERSION → 0xBC [软件版本, 引导版本]（版本号 ≥ 2 才提供按键计数与亮度）</text>
+<line x1="596" y1="1564" x2="952" y2="1564" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="964,1564 952,1557.8 952,1570.2" fill="#27364a"/>
+<circle cx="596" cy="1564" r="3.6" fill="#27364a"/>
+<rect x="24" y="1593" width="1512" height="218" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1593" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1609.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1610.5" font-size="13.8" font-weight="600" fill="#0e7490">[设备处于 Stopped 空闲态 &amp; 界面打开了“按键启动采集”]</text>
+<path d="M 228 1633 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1663 240,1656.8 240,1669.2" fill="#27364a"/>
+<rect x="302" y="1635" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="315" y="1648.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="336" y="1649" font-size="15.5" fill="#1e293b">QTimer 每 150 ms → config_get(KEY_PRESSED) → 0xA4 GET_LOGIC_PARAMS（超时临时 20 ms，读完还原 500 ms）</text>
+<rect x="432.6400000000001" y="1675" width="694.7199999999998" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="434.6400000000001" y="1681" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="447.6400000000001" y="1694.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="468.6400000000001" y="1695" font-size="15.5" fill="#1e293b">0xA4 命令：计数 ≠ last_key_seq → 判定按键按下 → Session::start_capture()（进入图 1）</text>
+<line x1="228" y1="1712" x2="1320" y2="1712" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1712 1320,1705.8 1320,1718.2" fill="#27364a"/>
+<circle cx="228" cy="1712" r="3.6" fill="#27364a"/>
+<rect x="12" y="1733" width="470" height="60" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="13" y="1734" width="5" height="58" rx="2.5" fill="#dc2626"/>
+<text x="29" y="1757.5" font-size="14.3" fill="#334155">连续 3 次轮询失败 → 停止轮询并放弃；轮询只在空闲时进行，采集期</text>
+<text x="29" y="1779" font-size="14.3" fill="#334155">间不读，避免把“结束采集的按键”误当成“开始下一轮”。</text><text x="1522" y="1857" font-size="12" fill="#94a3b8" text-anchor="end">依据：libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.zh_CN.md</text></svg>

@@ -32,10 +32,14 @@ sudo ./install_udev_rules.sh      # 免 root 打开设备（只需一次）
 |---|---|
 | [使用说明](doc/usage.zh_CN.md) | 连接设备、设备选项、采集、看波形、协议解码、保存导出、多会话、固件升级、Agent 配置、常见问题。安装包内另带 PDF 版（[中文](doc/U3LogicAnalyzer-UsageGuide.zh_CN.pdf) / [English](doc/U3LogicAnalyzer-UsageGuide.pdf)），可从「帮助 → 使用说明」打开 |
 | [构建说明](doc/building.zh_CN.md) | 依赖安装、Windows / Linux / macOS 构建、运行、打包（含 dmg）、udev 规则、FX2 固件、添加驱动、构建问题 |
+| [Android 构建](doc/building-android.zh_CN.md) | Android（arm64）目标：环境、依赖库与交叉工具链、APK 打包、工程结构、触控测试工具、已知限制 |
 | [MCP Server](doc/mcp-server.zh_CN.md) | AI 客户端配置、工具清单、典型流程、故障排查 |
 | [USB 协议](doc/protocol.zh_CN.md) | 设备的 USB 接口：端点与包格式、命令集、采样数据布局、采样率编码、阈值、触发与预触发、按键与指示灯、一次完整采集的时序。据此可独立实现上位机，无需阅读驱动源码 |
+| [毛刺滤波](doc/filter_logic.zh_CN.md) | 通道滤波在软件里的实现，供维护者参考：规则与状态、SIMD 路径、触发滤波、`filter_output`、显示滤波、速度数据、测试与限制 |
+| [采集时序](doc/acquisition-sequence.zh_CN.md) | 用时序图讲一次逻辑采集，供维护者参考：线程、USB 命令与应答、各级缓冲、软触发与预触发、四条结束路径 |
+| [解码器术语表](doc/decoder-glossary.md) | 解码器说明文字所用中文译名的依据，译文按此表逐条核对（中文） |
 
-English: [Usage](doc/usage.md) · [Building](doc/building.md) · [USB Protocol](doc/protocol.md)
+English: [Usage](doc/usage.md) · [Building](doc/building.md) · [Building for Android](doc/building-android.md) · [MCP Server](doc/mcp-server.md) · [USB Protocol](doc/protocol.md) · [Glitch filter](doc/filter_logic.md) · [Acquisition sequence](doc/acquisition-sequence.md)
 
 ## 平台支持
 

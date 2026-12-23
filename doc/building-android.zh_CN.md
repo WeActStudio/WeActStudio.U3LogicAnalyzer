@@ -40,7 +40,7 @@
 | Android NDK | 26.3.11579264（r26d） | `$SDK/ndk/26.3.11579264` |
 | build-tools | 34.0.0 与 36.0.0 | `$SDK/build-tools` |
 | platforms | android-34 与 android-36 | `$SDK/platforms` |
-| Qt for Android | 6.11.1，arm64-v8a | `$ANDROID_ROOT/qt/6.11.1/android_arm64_v8a` |
+| Qt for Android | 6.12.1，arm64-v8a | `$ANDROID_ROOT/qt/6.12.1/android_arm64_v8a` |
 | meson | 1.12.1 | PATH |
 | ninja | 1.13.2 | PATH |
 | CMake | 4.x | PATH |
@@ -54,9 +54,9 @@ sdkmanager --sdk_root=$SDK "platform-tools" "platforms;android-34" "platforms;an
            "build-tools;34.0.0" "build-tools;36.0.0" "ndk;26.3.11579264"
 ```
 
-Qt for Android 6.11.1 不在一级仓库，位于 `all_os/android/qt6_6111/qt6_6111_arm64_v8a/`，需下载 `qtbase`、`qttools`、`qtsvg`、`qttranslations` 四个包并解压到同一目录。
+Qt for Android 6.12.1 安装在 `$ANDROID_ROOT/qt/6.12.1/android_arm64_v8a`，由官方发布包的 `qtbase`、`qttools`、`qtsvg`、`qttranslations` 四个包解压到同一目录。`androiddeployqt` 取自桌面版静态 Qt 6.12.1 构建（见[构建说明](building.zh_CN.md#windows-静态-qt)），`QT_HOST_PATH` 默认为 `/d/msys64/mingw64/qt6-static-6.12.1`；主机 Qt 与 Android Qt 的版本必须一致。
 
-脚本的工具链位置都取自环境变量，未设置时回退到搭建 Android 构建的那台机器的布局。`build-apk.sh` 用到的有 `ANDROID_ROOT`（含 `sdk/`、`qt/`、`src/`、`deps/` 的目录）、`ANDROID_BUILD_ROOT`（构建目录 `la_android`、`la_android_x86` 所在的盘，也可用 `ANDROID_BUILD_DIR` 直接指定目录）、`ANDROID_JAVA_HOME`（导出为 `JAVA_HOME`）、`GRADLE_USER_HOME`、`GRADLE_TMPDIR`、`QT_HOST_PATH`（提供 `androiddeployqt` 的桌面 Qt 6）以及 `ANDROID_SDK_ROOT` / `ANDROID_NDK_ROOT`；`build-deps.sh` 与 `rebuild-python.sh` 使用同样的 `ANDROID_ROOT`、`ANDROID_SDK_ROOT`、`ANDROID_NDK_ROOT` 与 `ANDROID_DEPS`。机器不同时在运行脚本前设置对应变量，各脚本顶部的默认值即为说明。
+脚本的工具链位置都取自环境变量，未设置时回退到搭建 Android 构建的那台机器的布局。`build-apk.sh` 用到的有 `ANDROID_ROOT`（含 `sdk/`、`qt/`、`src/`、`deps/` 的目录）、`ANDROID_BUILD_ROOT`（构建目录 `la_android`、`la_android_x86` 所在的盘，也可用 `ANDROID_BUILD_DIR` 直接指定目录）、`ANDROID_JAVA_HOME`（导出为 `JAVA_HOME`）、`GRADLE_USER_HOME`、`GRADLE_TMPDIR`、`QT_VERSION`（默认 6.12.1）、`QT_HOST_PATH`（提供 `androiddeployqt` 的桌面 Qt，默认 `/d/msys64/mingw64/qt6-static-6.12.1`）以及 `ANDROID_SDK_ROOT` / `ANDROID_NDK_ROOT`；`build-deps.sh` 与 `rebuild-python.sh` 使用同样的 `ANDROID_ROOT`、`ANDROID_SDK_ROOT`、`ANDROID_NDK_ROOT` 与 `ANDROID_DEPS`。机器不同时在运行脚本前设置对应变量，各脚本顶部的默认值即为说明。
 
 ## 构建依赖
 
@@ -111,11 +111,11 @@ export ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.3.11579264
 3. **加入共享库。** 将 `libsigrok`、`libsigrokcxx`、`libsigrokdecode`、共享 glib（`libglib-2.0`、`libgobject-2.0`、`libgio-2.0`、`libgmodule-2.0`、`libgthread-2.0`）与 `libc++_shared.so` 复制到 `libs/arm64-v8a/`。文件名保持原样，`NEEDED` 中写的是不带 ABI 后缀的 `libsigrok.so`。
 4. **构建 IR 引擎。** `script/android/build-irmp.sh` 生成 `libirmp.so`，`ir_irmp` 解码器通过 ctypes 按名字加载它，因此它必须与其他库放在一起。
 5. **检查 16 KB 对齐**，逐个 `.so`。
-6. **加入 Java 源码与资源。** 将 `pulseview/android/src/` 与 `pulseview/android/res/xml/{device_filter,qtprovider_paths}.xml` 复制到生成的工程。`device_filter.xml` 含 WCH 条目（`6790:21815`、`6790:57352`）及其他支持的设备，已纳入 Git 管理，由 `PulseViewActivity` 读取以建立 `UsbManager` 过滤。
+6. **加入 Java 源码与资源。** `androiddeployqt` 把包源目录（`QT_ANDROID_PACKAGE_SOURCE_DIR`，即 `pulseview/android`：清单、`res/` 下的布局、配色、主题、图标与字符串）复制进生成的工程；脚本再覆盖复制 `pulseview/android/src/` 与 `res/xml/device_filter.xml`。`qtprovider_paths.xml` 只在 Qt 6.12 以前复制：Qt 6.12 自带 `@xml/qtprovider_paths`（`res/xml` 与 `res/xml-v30`），再复制一份会报 “Duplicate resources”。`device_filter.xml` 含 WCH 条目（`6790:21815`、`6790:57352`）及其他支持的设备，已纳入 Git 管理，由 `PulseViewActivity` 读取以建立 `UsbManager` 过滤。
 7. **加入文档与译文。** 两份使用说明 PDF 复制到 `assets/doc/`；Qt 自带的 zh_CN、de、es、ru `qtbase_*.qm` 与 `qt_zh_CN.qm` 复制到 `assets/translations/`。
 8. **加入 Python 运行时与解码器。** `script/android/make-python-runtime.py` 生成 `python313.zip`（标准库，以不压缩方式存储，因为嵌入的解释器没有 zlib，zipimport 无法读取 deflate 条目；固定时间戳使归档在两次构建间保持一致）、复制解码器并写出 `decoders.id`（解码器文件的 SHA-256 摘要）。应用将该摘要与上次解包的摘要比较，以决定是否重新解包，因此重装带新解码器的包无需先卸载。归档与脚本取自 `$DEPS/share/libsigrokdecode/decoders`，不是源码树；修改仓库中的解码器后要先复制过去。
 9. **修补生成的工程**，由 `script/android/patch-apk-project.py` 完成。其中所有改动每次都会被重新生成，因此不能写在 Qt 模板里：
-   - `build.gradle`：仓库替换为阿里云镜像；`useLegacyPackaging = false`（Android 16 将压缩的旧格式负载判为未按 16 KB 对齐）；`resConfig "en"` 替换为 `resourceConfigurations += ['en', 'zh']`，否则中文应用名在打包时被丢弃。
+   - `build.gradle`：仓库替换为阿里云镜像；`useLegacyPackaging = false`（Android 16 将压缩的旧格式负载判为未按 16 KB 对齐）；`resConfig "en"` 替换为 `resourceConfigurations += ['en', 'zh']`（Qt 6.11 及更早的模板有此行，不替换则中文应用名在打包时被丢弃；Qt 6.12 的模板不再限制语言，那里只校验该行不存在）。
    - `gradle.properties`：`androidCompileSdkVersion=android-36` 与 `androidPackageName=com.weactstudio.u3logicanalyzer`。
    - `AndroidManifest.xml`：删除 `package` 属性（AGP 9 从 `build.gradle` 的 `namespace` 读取）。
    - `gradle-wrapper.properties`：Gradle 分发包地址替换为腾讯镜像。
@@ -138,8 +138,11 @@ pulseview/android/
 ├── assetreader.{cpp,hpp}          基于 APK assets 的 sigrok 资源读取器
 ├── loghandler.{cpp,hpp}           将 libsigrok/libsigrokdecode 日志转到 logcat
 ├── res/
+│   ├── layout/splash_view.xml     启动画面（Qt 启动期间的覆盖页）
 │   ├── mipmap-*/ic_launcher.png   启动图标（透明 PNG，不使用自适应图标）
-│   ├── values/strings-pv.xml      应用名
+│   ├── values{,-night}/colors.xml 启动画面配色（浅色 / 深色主题）
+│   ├── values{-de,-es,-ru,-zh}/strings-pv.xml   应用名、启动画面文字
+│   ├── values{,-v29,-v31}/themes.xml   PvTheme：Activity 启动时使用的主题
 │   └── xml/{device_filter,qtprovider_paths}.xml
 ├── src/com/weactstudio/u3logicanalyzer/
 │   ├── PulseViewActivity.java     Activity、edge-to-edge、USB 权限申请
@@ -169,6 +172,7 @@ Java 源码必须放在 `src/` 下：Gradle 的 `java.srcDirs` 只认这个目�
 | Ministro 的三个 meta-data | 有 | 删除 | Qt 5 的按需加载机制，Qt 6 已把库全部打进包 |
 | `bundled_libs_resource_id` | 有 | 删除 | 指向不存在的 array 资源 |
 | `android:pageSizeCompat` | 无 | `enabled` | 允许仍为 4 KB 对齐的库在 16 KB 页设备上加载 |
+| Activity 的 `android:theme` | 无 | `@style/PvTheme` | 窗口背景和系统启动画面取启动覆盖页的底色，不用平台默认的白色 |
 
 `pulseview/CMakeLists.txt` 通过 `QT_ANDROID_PACKAGE_SOURCE_DIR` 指向 `pulseview/android`。不设置的话 androiddeployqt 使用 Qt 自带的模板清单，启动 `QtActivity`，`PulseViewActivity` 中的 USB 权限申请永远不会执行：包能装能开，但认不到设备。
 

@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2599" viewBox="0 0 1560 2599" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1560" height="2599" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">图 2 · 读线程主循环：data_read_thread() 的一个轮询周期</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok 驱动 wch-ch32h417-libusb · 无触发或触发已命中时的稳态路径（未命中分支详见图 3）</text><rect x="1420.08" y="28" width="101.92" height="26" rx="13" fill="#0f172a"/><text x="1471.04" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">详细版 · 2/5</text><rect x="63" y="102" width="330" height="64" rx="11" fill="#e8590c"/><text x="228" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">驱动读线程 ch32h417-read</text><text x="228" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB 读缓冲</text><rect x="431" y="102" width="330" height="64" rx="11" fill="#862e9c"/><text x="596" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB 传输层</text><text x="596" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb 异步环 32×256 KiB ／ CH375 内核缓冲</text><rect x="799" y="102" width="330" height="64" rx="11" fill="#475569"/><text x="964" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 固件</text><text x="964" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 命令 · EP 0x82 数据流</text><rect x="1167" y="102" width="330" height="64" rx="11" fill="#1971c2"/><text x="1332" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">会话 → PulseView</text><text x="1332" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="228" y1="166" x2="228" y2="2565" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="596" y1="166" x2="596" y2="2565" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="964" y1="166" x2="964" y2="2565" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1332" y1="166" x2="1332" y2="2565" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><path d="M 228 208 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,238 240,231.8 240,244.2" fill="#27364a"/>
+<rect x="302" y="210" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="223.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="336" y="224" font-size="15.5" fill="#1e293b">进入线程时：pipe_num = 2；读取 filter_output；分配 1 MiB buffer；read_thread_timer_begin()</text>
+<rect x="24" y="264" width="1512" height="2199" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="264" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="280.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="281.5" font-size="13.8" font-weight="600" fill="#7c3aed">while (!acquisition_aborted(devc))　—— 有新数据时约每 1 ms 转一圈，空闲时 g_usleep(1000)</text>
+<path d="M 228 304 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,348 240,341.8 240,354.2" fill="#27364a"/>
+<rect x="302" y="306" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="319.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="336" y="320" font-size="15.5" fill="#1e293b">① 统计窗口：距上次 ≥ 1 s → log_stream_stats()：交付速率、query/read/trigger/feed 各阶段耗时（每 MB，十进制）、</text>
+<text x="336" y="341" font-size="15.5" fill="#1e293b">feed 再由主机侧拆成 copy/filter/mipmap/notify/recv/other、两次读之间的最大间隔</text>
+<rect x="156.0899999999999" y="362" width="511.8200000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="158.0899999999999" y="368" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="171.0899999999999" y="381.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="192.0899999999999" y="382" font-size="15.5" fill="#1e293b">② query_buf_upload_ex(pipe 2) → (transfer_count, total_len)</text>
+<line x1="228" y1="399" x2="584" y2="399" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,399 584,392.8 584,405.2" fill="#27364a"/>
+<circle cx="228" cy="399" r="3.6" fill="#27364a"/>
+<rect x="361" y="420" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="362" y="421" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="378" y="444.5" font-size="14.3" fill="#334155">libusb：只读 ring 的 pending_buffers / pending_bytes —— 完成</text>
+<text x="378" y="466" font-size="14.3" fill="#334155">回调已在 libusb 事件线程把数据 staged 进槽位，这里不 pump；</text>
+<text x="378" y="487.5" font-size="14.3" fill="#334155">CH375：CH375QueryBufUpload 向内核驱动查询已完成缓冲的块数</text>
+<text x="378" y="509" font-size="14.3" fill="#334155">与总字节数。</text>
+<rect x="24" y="547" width="1512" height="180" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="547" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="563.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="564.5" font-size="13.8" font-weight="600" fill="#c2740c">[查询失败]</text>
+<path d="M 228 587 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,617 240,610.8 240,623.2" fill="#27364a"/>
+<rect x="302" y="589" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="602.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="336" y="603" font-size="15.5" fill="#1e293b">(now − last_query_time) ≥ 500 ms → link_dead = TRUE; break；否则 g_usleep(1000) → continue</text>
+<line x1="24" y1="641" x2="1536" y2="641" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="663" font-size="13.8" font-weight="600" fill="#c2740c">[transfer_count == 0：没有新数据]</text>
+<path d="M 228 677 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,707 240,700.8 240,713.2" fill="#27364a"/>
+<rect x="302" y="679" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="692.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="336" y="693" font-size="15.5" fill="#1e293b">(now − last_query_time) ≥ 500 ms → link_dead = TRUE; break；否则 g_usleep(1000) → continue</text>
+<path d="M 228 749 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,779 240,772.8 240,785.2" fill="#27364a"/>
+<rect x="302" y="751" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="764.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="336" y="765" font-size="15.5" fill="#1e293b">last_query_time = now（有新数据即重置“静默计时”）</text>
+<rect x="160.11999999999998" y="791" width="503.76000000000005" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="162.11999999999998" y="797" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="175.11999999999998" y="810.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="196.11999999999998" y="811" font-size="15.5" fill="#1e293b">③ read_endpoint(pipe 2, buffer, length = 1 MiB) → 实际 length</text>
+<line x1="228" y1="828" x2="584" y2="828" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,828 584,821.8 584,834.2" fill="#27364a"/>
+<circle cx="228" cy="828" r="3.6" fill="#27364a"/>
+<rect x="361" y="849" width="470" height="60" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="362" y="850" width="5" height="58" rx="2.5" fill="#3b82f6"/>
+<text x="378" y="873.5" font-size="14.3" fill="#334155">libusb：一次取回一块已完成的 ring 缓冲（≤ 256 KiB）；CH375：</text>
+<text x="378" y="895" font-size="14.3" fill="#334155">单次最多 1 MiB。</text>
+<rect x="24" y="933" width="1512" height="180" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="933" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="949.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="950.5" font-size="13.8" font-weight="600" fill="#c2740c">[read 失败]</text>
+<path d="M 228 973 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1003 240,996.8 240,1009.2" fill="#27364a"/>
+<rect x="302" y="975" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="988.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="336" y="989" font-size="15.5" fill="#1e293b">(now − last_read_time) ≥ 500 ms → link_dead = TRUE; break；否则 g_usleep(1000) → continue</text>
+<line x1="24" y1="1027" x2="1536" y2="1027" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="1049" font-size="13.8" font-weight="600" fill="#c2740c">[length == 0]</text>
+<path d="M 228 1063 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1093 240,1086.8 240,1099.2" fill="#27364a"/>
+<rect x="302" y="1065" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1078.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="336" y="1079" font-size="15.5" fill="#1e293b">g_usleep(1000) → continue</text>
+<path d="M 228 1135 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1179 240,1172.8 240,1185.2" fill="#27364a"/>
+<rect x="302" y="1137" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1150.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="336" y="1151" font-size="15.5" fill="#1e293b">last_read_time = now；length &gt; buffer_size 则截断；length −= length % unitsize；cur_sample_count = length /</text>
+<text x="336" y="1172" font-size="15.5" fill="#1e293b">unitsize</text>
+<rect x="12" y="1199" width="470" height="60" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="13" y="1200" width="5" height="58" rx="2.5" fill="#d99a1e"/>
+<text x="29" y="1223.5" font-size="14.3" fill="#334155">尾部不足一个采样的字节直接丢弃：否则其后所有采样都会错位</text>
+<text x="29" y="1245" font-size="14.3" fill="#334155">（unitsize = 1 B @8ch，2 B @16ch）。</text>
+<rect x="24" y="1283" width="1512" height="182" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1283" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1299.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1300.5" font-size="13.8" font-weight="600" fill="#0e7490">[filter_active &amp;&amp; filter_output：会话要的是滤波后的采样]</text>
+<path d="M 228 1323 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1367 240,1360.8 240,1373.2" fill="#27364a"/>
+<rect x="302" y="1325" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1338.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="336" y="1339" font-size="15.5" fill="#1e293b">sr_logic_filter_transform(buffer → filter_buf, cur_sample_count)：整个采集从此运行在“滤波后域”，触发与预触</text>
+<text x="336" y="1360" font-size="15.5" fill="#1e293b">发也在同一域</text>
+<rect x="12" y="1387" width="470" height="60" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="13" y="1388" width="5" height="58" rx="2.5" fill="#d99a1e"/>
+<text x="29" y="1411.5" font-size="14.3" fill="#334155">滤波输出比输入滞后 lag 个采样（lag = 最宽滤波宽度）：流开头少</text>
+<text x="29" y="1433" font-size="14.3" fill="#334155">lag 个、结尾少 lag 个，是固定一处而不是每包丢。</text>
+<path d="M 228 1487 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1517 240,1510.8 240,1523.2" fill="#27364a"/>
+<rect x="302" y="1489" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1502.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="336" y="1503" font-size="15.5" fill="#1e293b">④ g_mutex_lock(&amp;devc-&gt;mutex) → check_trigger:</text>
+<rect x="24" y="1543" width="1512" height="416" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="1543" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="1559.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="1560.5" font-size="13.8" font-weight="600" fill="#c2740c">[trigger_fired == TRUE：本次采集没有触发条件，或触发已经命中]</text>
+<rect x="24" y="1587" width="1512" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1587" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1603.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1604.5" font-size="13.8" font-weight="600" fill="#0e7490">[!frame_open]</text>
+<rect x="524.2449999999999" y="1617" width="511.51000000000033" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="526.2449999999999" y="1623" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="539.2449999999999" y="1636.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="560.2449999999999" y="1637" font-size="15.5" fill="#1e293b">std_session_send_df_frame_begin() → SR_DF_FRAME_BEGIN</text>
+<line x1="228" y1="1654" x2="1320" y2="1654" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1654 1320,1647.8 1320,1660.2" fill="#27364a"/>
+<circle cx="228" cy="1654" r="3.6" fill="#27364a"/>
+<rect x="390.6350000000002" y="1689" width="778.7299999999996" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="392.6350000000002" y="1695" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="405.6350000000002" y="1708.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="426.6350000000002" y="1709" font-size="15.5" fill="#1e293b">la_send_data_proc() → sr_session_send(SR_DF_LOGIC, n × unitsize)　—— n 受 limit_samples 截断</text>
+<line x1="228" y1="1726" x2="1320" y2="1726" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1726 1320,1719.8 1320,1732.2" fill="#27364a"/>
+<circle cx="228" cy="1726" r="3.6" fill="#27364a"/>
+<path d="M 1332 1751 h -58 v 44 h 58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1795 1320,1788.8 1320,1801.2" fill="#27364a"/>
+<rect x="380.88000000000056" y="1753" width="26" height="18" rx="5" fill="#1971c2"/>
+<text x="393.88000000000056" y="1766.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="414.88000000000056" y="1767" font-size="15.5" fill="#1e293b">Session::data_feed_in() → feed_in_logic() → LogicSegment::append_payload()　（读线程内同步执行，计入 feed 耗</text>
+<text x="414.88000000000056" y="1788" font-size="15.5" fill="#1e293b">时）</text>
+<path d="M 228 1819 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1849 240,1842.8 240,1855.2" fill="#27364a"/>
+<rect x="302" y="1821" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1834.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="336" y="1835" font-size="15.5" fill="#1e293b">sent_samples += n；processed_samples += n</text>
+<line x1="24" y1="1873" x2="1536" y2="1873" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="1895" font-size="13.8" font-weight="600" fill="#c2740c">[尚未命中触发]</text>
+<path d="M 228 1909 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1939 240,1932.8 240,1945.2" fill="#27364a"/>
+<rect x="302" y="1911" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1924.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="336" y="1925" font-size="15.5" fill="#1e293b">soft_trigger_logic_check(stl, work + processed, len, &amp;pre_trigger_samples) → offset　（详见图 3）</text>
+<path d="M 228 1981 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2025 240,2018.8 240,2031.2" fill="#27364a"/>
+<rect x="302" y="1983" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1996.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="336" y="1997" font-size="15.5" fill="#1e293b">⑤ g_mutex_unlock；frame_ended = limit_samples &amp;&amp; sent_samples ≥ limit_samples；final_frame = limit_frames</text>
+<text x="336" y="2018" font-size="15.5" fill="#1e293b">&amp;&amp; num_frames ≥ limit_frames − 1</text>
+<rect x="24" y="2053" width="1512" height="390" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2053" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2069.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2070.5" font-size="13.8" font-weight="600" fill="#0e7490">[frame_ended：这一帧采满]</text>
+<path d="M 228 2093 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2137 240,2130.8 240,2143.2" fill="#27364a"/>
+<rect x="302" y="2095" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2108.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="336" y="2109" font-size="15.5" fill="#1e293b">num_frames++；sent_samples = 0；trigger_fired = FALSE；std_session_send_df_frame_end() →</text>
+<text x="336" y="2130" font-size="15.5" fill="#1e293b">SR_DF_FRAME_END；frame_open = FALSE</text>
+<rect x="24" y="2165" width="1512" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2165" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2181.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2182.5" font-size="13.8" font-weight="600" fill="#0e7490">[!final_frame 且本缓冲还有剩余采样]</text>
+<path d="M 228 2205 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2235 240,2228.8 240,2241.2" fill="#27364a"/>
+<rect x="302" y="2207" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2220.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="336" y="2221" font-size="15.5" fill="#1e293b">soft_trigger_logic_reset(stl) → goto check_trigger：同一块数据里继续找下一帧的触发；无触发条件时直接新开一帧</text>
+<rect x="24" y="2281" width="1512" height="142" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2281" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2297.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2298.5" font-size="13.8" font-weight="600" fill="#0e7490">[final_frame：帧数也达标 → 自动结束（详见图 4 路径 A）]</text>
+<rect x="204.75999999999985" y="2311" width="414.4800000000003" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="206.75999999999985" y="2317" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="219.75999999999985" y="2330.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="240.75999999999985" y="2331" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC</text>
+<line x1="228" y1="2348" x2="584" y2="2348" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,2348 584,2341.8 584,2354.2" fill="#27364a"/>
+<circle cx="228" cy="2348" r="3.6" fill="#27364a"/>
+<path d="M 228 2373 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2403 240,2396.8 240,2409.2" fill="#27364a"/>
+<rect x="302" y="2375" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2388.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="336" y="2389" font-size="15.5" fill="#1e293b">acq_aborted = TRUE；释放 buffer / filter_buf；read_thread_timer_end()；线程 return</text>
+<rect x="57" y="2481" width="1446" height="60" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="58" y="2482" width="5" height="58" rx="2.5" fill="#dc2626"/>
+<text x="74" y="2505.5" font-size="14.3" fill="#334155">PulseView 侧：feed_in_logic 每隔 MemoryCheckInterval 个包查一次可用内存；低于阈值 → out_of_memory_ = TRUE → memory_exhausted → 界面停止采集（图 4 路径 B）。</text>
+<text x="74" y="2527" font-size="14.3" fill="#334155">解码器（libsigrokdecode）与波形视图都挂在 data_received() 之后，同样在读线程里执行 —— 所以客户端的处理速度直接计入驱动测得的最坏读间隔。</text><text x="1522" y="2585" font-size="12" fill="#94a3b8" text-anchor="end">依据：libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.zh_CN.md</text></svg>

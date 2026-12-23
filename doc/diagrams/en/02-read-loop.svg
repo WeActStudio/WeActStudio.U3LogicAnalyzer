@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2808" viewBox="0 0 1560 2808" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1560" height="2808" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">Figure 2 · Read thread main loop: one polling cycle of data_read_thread()</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok driver wch-ch32h417-libusb · the steady-state path with no trigger condition or with the trigger already hit (the not-yet-hit branch is Figure 3)</text><rect x="1406.04" y="28" width="115.96000000000001" height="26" rx="13" fill="#0f172a"/><text x="1464.02" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">Detailed · 2/5</text><rect x="63" y="102" width="330" height="64" rx="11" fill="#e8590c"/><text x="228" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Driver read thread ch32h417-read</text><text x="228" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB read buffer</text><rect x="431" y="102" width="330" height="64" rx="11" fill="#862e9c"/><text x="596" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB transport</text><text x="596" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb async ring 32×256 KiB / CH375 kernel buffer</text><rect x="799" y="102" width="330" height="64" rx="11" fill="#475569"/><text x="964" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 firmware</text><text x="964" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 commands · EP 0x82 sample stream</text><rect x="1167" y="102" width="330" height="64" rx="11" fill="#1971c2"/><text x="1332" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Session → PulseView</text><text x="1332" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="228" y1="166" x2="228" y2="2774" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="596" y1="166" x2="596" y2="2774" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="964" y1="166" x2="964" y2="2774" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1332" y1="166" x2="1332" y2="2774" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><path d="M 228 208 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,238 240,231.8 240,244.2" fill="#27364a"/>
+<rect x="302" y="210" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="223.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="336" y="224" font-size="15.5" fill="#1e293b">on entry: pipe_num = 2; reads filter_output; allocates the 1 MiB buffer; read_thread_timer_begin()</text>
+<rect x="24" y="264" width="1512" height="2364.5" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="264" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="280.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="281.5" font-size="13.8" font-weight="600" fill="#7c3aed">while (!acquisition_aborted(devc))   — about one turn per ms with data, g_usleep(1000) when idle</text>
+<path d="M 228 304 h 58 v 65 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,369 240,362.8 240,375.2" fill="#27364a"/>
+<rect x="302" y="306" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="319.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="336" y="320" font-size="15.5" fill="#1e293b">① statistics window: ≥ 1 s since the last one → log_stream_stats(): delivery rate, time per stage</text>
+<text x="336" y="341" font-size="15.5" fill="#1e293b">(query/read/trigger/feed, per MB, decimal), feed split by the host into copy / filter / mipmap / notify / recv</text>
+<text x="336" y="362" font-size="15.5" fill="#1e293b">/ other, longest gap between two reads</text>
+<rect x="156.0899999999999" y="383" width="511.8200000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="158.0899999999999" y="389" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="171.0899999999999" y="402.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="192.0899999999999" y="403" font-size="15.5" fill="#1e293b">② query_buf_upload_ex(pipe 2) → (transfer_count, total_len)</text>
+<line x1="228" y1="420" x2="584" y2="420" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,420 584,413.8 584,426.2" fill="#27364a"/>
+<circle cx="228" cy="420" r="3.6" fill="#27364a"/>
+<rect x="361" y="441" width="470" height="146" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="362" y="442" width="5" height="144" rx="2.5" fill="#3b82f6"/>
+<text x="378" y="465.5" font-size="14.3" fill="#334155">libusb: reads the ring counters pending_buffers /</text>
+<text x="378" y="487" font-size="14.3" fill="#334155">pending_bytes only — the completion callback has already</text>
+<text x="378" y="508.5" font-size="14.3" fill="#334155">staged the data in the slot on the libusb event thread;</text>
+<text x="378" y="530" font-size="14.3" fill="#334155">nothing is pumped here;</text>
+<text x="378" y="551.5" font-size="14.3" fill="#334155">CH375: CH375QueryBufUpload asks the kernel driver for</text>
+<text x="378" y="573" font-size="14.3" fill="#334155">completed blocks and their total byte count.</text>
+<rect x="24" y="611" width="1512" height="180" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="611" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="627.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="628.5" font-size="13.8" font-weight="600" fill="#c2740c">[query failed]</text>
+<path d="M 228 651 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,681 240,674.8 240,687.2" fill="#27364a"/>
+<rect x="302" y="653" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="666.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="336" y="667" font-size="15.5" fill="#1e293b">(now − last_query_time) ≥ 500 ms → link_dead = TRUE; break; else g_usleep(1000) → continue</text>
+<line x1="24" y1="705" x2="1536" y2="705" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="727" font-size="13.8" font-weight="600" fill="#c2740c">[transfer_count == 0: nothing new]</text>
+<path d="M 228 741 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,771 240,764.8 240,777.2" fill="#27364a"/>
+<rect x="302" y="743" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="756.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="336" y="757" font-size="15.5" fill="#1e293b">(now − last_query_time) ≥ 500 ms → link_dead = TRUE; break; else g_usleep(1000) → continue</text>
+<path d="M 228 813 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,843 240,836.8 240,849.2" fill="#27364a"/>
+<rect x="302" y="815" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="828.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="336" y="829" font-size="15.5" fill="#1e293b">last_query_time = now (new data restarts the silence clock)</text>
+<rect x="151.59499999999997" y="855" width="520.8100000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="153.59499999999997" y="861" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="166.59499999999997" y="874.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="187.59499999999997" y="875" font-size="15.5" fill="#1e293b">③ read_endpoint(pipe 2, buffer, length = 1 MiB) → actual length</text>
+<line x1="228" y1="892" x2="584" y2="892" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,892 584,885.8 584,898.2" fill="#27364a"/>
+<circle cx="228" cy="892" r="3.6" fill="#27364a"/>
+<rect x="361" y="913" width="470" height="60" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="362" y="914" width="5" height="58" rx="2.5" fill="#3b82f6"/>
+<text x="378" y="937.5" font-size="14.3" fill="#334155">libusb: one completed ring buffer per call (≤ 256 KiB); CH375:</text>
+<text x="378" y="959" font-size="14.3" fill="#334155">up to 1 MiB per call.</text>
+<rect x="24" y="997" width="1512" height="180" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="997" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="1013.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="1014.5" font-size="13.8" font-weight="600" fill="#c2740c">[read failed]</text>
+<path d="M 228 1037 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1067 240,1060.8 240,1073.2" fill="#27364a"/>
+<rect x="302" y="1039" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1052.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="336" y="1053" font-size="15.5" fill="#1e293b">(now − last_read_time) ≥ 500 ms → link_dead = TRUE; break; else g_usleep(1000) → continue</text>
+<line x1="24" y1="1091" x2="1536" y2="1091" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="1113" font-size="13.8" font-weight="600" fill="#c2740c">[length == 0]</text>
+<path d="M 228 1127 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1157 240,1150.8 240,1163.2" fill="#27364a"/>
+<rect x="302" y="1129" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1142.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="336" y="1143" font-size="15.5" fill="#1e293b">g_usleep(1000) → continue</text>
+<path d="M 228 1199 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1243 240,1236.8 240,1249.2" fill="#27364a"/>
+<rect x="302" y="1201" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1214.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="336" y="1215" font-size="15.5" fill="#1e293b">last_read_time = now; clamp length to buffer_size; length −= length % unitsize; cur_sample_count = length /</text>
+<text x="336" y="1236" font-size="15.5" fill="#1e293b">unitsize</text>
+<rect x="12" y="1263" width="470" height="81.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="13" y="1264" width="5" height="79.5" rx="2.5" fill="#d99a1e"/>
+<text x="29" y="1287.5" font-size="14.3" fill="#334155">Bytes left over at the tail that do not make a whole sample</text>
+<text x="29" y="1309" font-size="14.3" fill="#334155">are dropped: keeping them would shift every sample after</text>
+<text x="29" y="1330.5" font-size="14.3" fill="#334155">them (unitsize = 1 B at 8ch, 2 B at 16ch).</text>
+<rect x="24" y="1368.5" width="1512" height="225" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1368.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1385" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1386" font-size="13.8" font-weight="600" fill="#0e7490">[filter_active &amp;&amp; filter_output: the session asked for filtered samples]</text>
+<path d="M 228 1408.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1452.5 240,1446.3 240,1458.7" fill="#27364a"/>
+<rect x="302" y="1410.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1424" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="336" y="1424.5" font-size="15.5" fill="#1e293b">sr_logic_filter_transform(buffer → filter_buf, cur_sample_count): the whole capture now runs in the filtered</text>
+<text x="336" y="1445.5" font-size="15.5" fill="#1e293b">domain; trigger and pre-trigger are in the same domain</text>
+<rect x="12" y="1472.5" width="470" height="103" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="13" y="1473.5" width="5" height="101" rx="2.5" fill="#d99a1e"/>
+<text x="29" y="1497" font-size="14.3" fill="#334155">The filter output trails the input by lag samples (lag = widest</text>
+<text x="29" y="1518.5" font-size="14.3" fill="#334155">filter width): the stream starts lag samples in and ends lag</text>
+<text x="29" y="1540" font-size="14.3" fill="#334155">samples short — one fixed loss at each end, not a per-packet</text>
+<text x="29" y="1561.5" font-size="14.3" fill="#334155">one.</text>
+<path d="M 228 1615.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1645.5 240,1639.3 240,1651.7" fill="#27364a"/>
+<rect x="302" y="1617.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1631" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="336" y="1631.5" font-size="15.5" fill="#1e293b">④ g_mutex_lock(&amp;devc-&gt;mutex) → check_trigger:</text>
+<rect x="24" y="1671.5" width="1512" height="437" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="1671.5" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="1688" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="1689" font-size="13.8" font-weight="600" fill="#c2740c">[trigger_fired == TRUE: no trigger condition, or the trigger was hit]</text>
+<rect x="24" y="1715.5" width="1512" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1715.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1732" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1733" font-size="13.8" font-weight="600" fill="#0e7490">[!frame_open]</text>
+<rect x="524.2449999999999" y="1745.5" width="511.51000000000033" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="526.2449999999999" y="1751.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="539.2449999999999" y="1765" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="560.2449999999999" y="1765.5" font-size="15.5" fill="#1e293b">std_session_send_df_frame_begin() → SR_DF_FRAME_BEGIN</text>
+<line x1="228" y1="1782.5" x2="1320" y2="1782.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1782.5 1320,1776.3 1320,1788.7" fill="#27364a"/>
+<circle cx="228" cy="1782.5" r="3.6" fill="#27364a"/>
+<rect x="434.9650000000002" y="1817.5" width="690.0699999999996" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="436.9650000000002" y="1823.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="449.9650000000002" y="1837" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="470.9650000000002" y="1837.5" font-size="15.5" fill="#1e293b">la_send_data_proc() → sr_session_send(SR_DF_LOGIC, n × unitsize)   — n clamped to</text>
+<text x="470.9650000000002" y="1858.5" font-size="15.5" fill="#1e293b">limit_samples</text>
+<line x1="228" y1="1875.5" x2="1320" y2="1875.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1875.5 1320,1869.3 1320,1881.7" fill="#27364a"/>
+<circle cx="228" cy="1875.5" r="3.6" fill="#27364a"/>
+<path d="M 1332 1900.5 h -58 v 44 h 58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1332,1944.5 1320,1938.3 1320,1950.7" fill="#27364a"/>
+<rect x="374.3700000000018" y="1902.5" width="26" height="18" rx="5" fill="#1971c2"/>
+<text x="387.3700000000018" y="1916" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="408.3700000000018" y="1916.5" font-size="15.5" fill="#1e293b">Session::data_feed_in() → feed_in_logic() → LogicSegment::append_payload()   (synchronous in the read thread,</text>
+<text x="408.3700000000018" y="1937.5" font-size="15.5" fill="#1e293b">counted in the feed time)</text>
+<path d="M 228 1968.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,1998.5 240,1992.3 240,2004.7" fill="#27364a"/>
+<rect x="302" y="1970.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="1984" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="336" y="1984.5" font-size="15.5" fill="#1e293b">sent_samples += n; processed_samples += n</text>
+<line x1="24" y1="2022.5" x2="1536" y2="2022.5" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="2044.5" font-size="13.8" font-weight="600" fill="#c2740c">[trigger not hit yet]</text>
+<path d="M 228 2058.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2088.5 240,2082.3 240,2094.7" fill="#27364a"/>
+<rect x="302" y="2060.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2074" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="336" y="2074.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_check(stl, work + processed, len, &amp;pre_trigger_samples) → offset   (Figure 3)</text>
+<path d="M 228 2130.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2174.5 240,2168.3 240,2180.7" fill="#27364a"/>
+<rect x="302" y="2132.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2146" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="336" y="2146.5" font-size="15.5" fill="#1e293b">⑤ g_mutex_unlock; frame_ended = limit_samples &amp;&amp; sent_samples ≥ limit_samples; final_frame = limit_frames</text>
+<text x="336" y="2167.5" font-size="15.5" fill="#1e293b">&amp;&amp; num_frames ≥ limit_frames − 1</text>
+<rect x="24" y="2202.5" width="1512" height="406" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2202.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2219" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2220" font-size="13.8" font-weight="600" fill="#0e7490">[frame_ended: this frame is full]</text>
+<path d="M 228 2242.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2286.5 240,2280.3 240,2292.7" fill="#27364a"/>
+<rect x="302" y="2244.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2258" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="336" y="2258.5" font-size="15.5" fill="#1e293b">num_frames++; sent_samples = 0; trigger_fired = FALSE; std_session_send_df_frame_end() →</text>
+<text x="336" y="2279.5" font-size="15.5" fill="#1e293b">SR_DF_FRAME_END; frame_open = FALSE</text>
+<rect x="24" y="2314.5" width="1512" height="106" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2314.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2331" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2332" font-size="13.8" font-weight="600" fill="#0e7490">[!final_frame and the buffer still holds samples]</text>
+<path d="M 228 2354.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2398.5 240,2392.3 240,2404.7" fill="#27364a"/>
+<rect x="302" y="2356.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2370" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="336" y="2370.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_reset(stl) → goto check_trigger: keep looking for the next frame's trigger in the same</text>
+<text x="336" y="2391.5" font-size="15.5" fill="#1e293b">block; with no trigger condition the next frame simply starts</text>
+<rect x="24" y="2446.5" width="1512" height="142" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="2446.5" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="2463" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="2464" font-size="13.8" font-weight="600" fill="#0e7490">[final_frame: the frame count is reached too → automatic end (Figure 4, path A)]</text>
+<rect x="204.75999999999985" y="2476.5" width="414.4800000000003" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="206.75999999999985" y="2482.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="219.75999999999985" y="2496" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="240.75999999999985" y="2496.5" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC</text>
+<line x1="228" y1="2513.5" x2="584" y2="2513.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="596,2513.5 584,2507.3 584,2519.7" fill="#27364a"/>
+<circle cx="228" cy="2513.5" r="3.6" fill="#27364a"/>
+<path d="M 228 2538.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="228,2568.5 240,2562.3 240,2574.7" fill="#27364a"/>
+<rect x="302" y="2540.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="315" y="2554" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="336" y="2554.5" font-size="15.5" fill="#1e293b">acq_aborted = TRUE; frees buffer / filter_buf; read_thread_timer_end(); the thread returns</text>
+<rect x="57" y="2646.5" width="1446" height="103" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="58" y="2647.5" width="5" height="101" rx="2.5" fill="#dc2626"/>
+<text x="74" y="2671" font-size="14.3" fill="#334155">PulseView side: feed_in_logic checks the free memory every MemoryCheckInterval packets; below the threshold → out_of_memory_ = TRUE → memory_exhausted → the UI stops the capture (Figure 4,</text>
+<text x="74" y="2692.5" font-size="14.3" fill="#334155">path B).</text>
+<text x="74" y="2714" font-size="14.3" fill="#334155">The decoders (libsigrokdecode) and the waveform view hang off data_received() and run in the read thread as well, so how fast the client keeps up shows up directly in the worst read gap the driver</text>
+<text x="74" y="2735.5" font-size="14.3" fill="#334155">measures.</text><text x="1522" y="2794" font-size="12" fill="#94a3b8" text-anchor="end">Sources: libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.md</text></svg>

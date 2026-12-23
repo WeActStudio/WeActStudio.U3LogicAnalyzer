@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="2615" viewBox="0 0 1760 2615" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1760" height="2615" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">图 4 · 结束采集的四条路径：采满自动停 / 用户点 Stop / 500 ms 静默 / 内存不足</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok 驱动 wch-ch32h417-libusb · 所有路径最终汇入 finish_acquisition()：0xA3 只发一次 → join 读线程 → SR_DF_END → 拆上传环</text><rect x="1620.08" y="28" width="101.92" height="26" rx="13" fill="#0f172a"/><text x="1671.04" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">详细版 · 4/5</text><rect x="54" y="102" width="258.6666666666667" height="64" rx="11" fill="#6c5ce7"/><text x="183.33333333333334" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI 主线程</text><text x="183.33333333333334" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session（Qt 事件循环）</text><rect x="332.66666666666663" y="102" width="258.6666666666667" height="64" rx="11" fill="#0b7285"/><text x="462" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">PulseView 采样线程</text><text x="462" y="151" font-size="8.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sample_thread_proc → sr_session_start() → sr_session_run()</text><rect x="611.3333333333334" y="102" width="258.6666666666667" height="64" rx="11" fill="#2f9e44"/><text x="740.6666666666667" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">驱动控制流（采样线程内）</text><text x="740.6666666666667" y="151" font-size="9.1" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="890" y="102" width="258.6666666666667" height="64" rx="11" fill="#e8590c"/><text x="1019.3333333333334" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">驱动读线程 ch32h417-read</text><text x="1019.3333333333334" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB 读缓冲</text><rect x="1168.6666666666667" y="102" width="258.6666666666667" height="64" rx="11" fill="#862e9c"/><text x="1298" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB 传输层</text><text x="1298" y="151" font-size="11.9" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb 异步环 32×256 KiB ／ CH375 内核缓冲</text><rect x="1447.3333333333335" y="102" width="258.6666666666667" height="64" rx="11" fill="#475569"/><text x="1576.6666666666667" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 固件</text><text x="1576.6666666666667" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 命令 · EP 0x82 数据流</text><line x1="183.33333333333334" y1="166" x2="183.33333333333334" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="462" y1="166" x2="462" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="740.6666666666667" y1="166" x2="740.6666666666667" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1019.3333333333334" y1="166" x2="1019.3333333333334" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1298" y1="166" x2="1298" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1576.6666666666667" y1="166" x2="1576.6666666666667" y2="2581" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">路径 A 「采满」——达到 limit_samples / limit_frames，读线程自己收尾（自动结束）</text>
+<text x="1742" y="243" font-size="13.2" fill="#64748b" text-anchor="end">protocol.c: data_read_thread() 尾部 → finish_acquisition()</text>
+<rect x="858.4266666666666" y="268" width="600.4800000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="860.4266666666666" y="274" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="873.4266666666666" y="287.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="894.4266666666666" y="288" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC（本次会话唯一一次停止）</text>
+<line x1="1019.3333333333334" y1="305" x2="1286" y2="305" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,305 1286,298.8 1286,311.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="305" r="3.6" fill="#27364a"/>
+<rect x="1216.9183333333335" y="320" width="440.8300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1218.9183333333335" y="326" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1231.9183333333335" y="339.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="1252.9183333333335" y="340" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B　[ A3 00 00 … 00 ]（无应答）</text>
+<line x1="1298" y1="357" x2="1564.6666666666667" y2="357" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1576.6666666666667,357 1564.6666666666667,350.8 1564.6666666666667,363.2" fill="#27364a"/>
+<circle cx="1298" cy="357" r="3.6" fill="#27364a"/>
+<rect x="1235.2083333333335" y="372" width="404.25" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1237.2083333333335" y="378" width="26" height="18" rx="5" fill="#475569"/>
+<text x="1250.2083333333335" y="391.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="1271.2083333333335" y="392" font-size="15.5" fill="#5b6b82">停止 EP 0x82 上行；固件同时清空并行采集接口缓冲</text>
+<line x1="1576.6666666666667" y1="409" x2="1310" y2="409" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1298,409 1310,402.8 1310,415.2" fill="#6b7c93"/>
+<circle cx="1576.6666666666667" cy="409" r="3.6" fill="#6b7c93"/>
+<rect x="899.6566666666668" y="424" width="518.0200000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="901.6566666666668" y="430" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="914.6566666666668" y="443.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="935.6566666666668" y="444" font-size="15.5" fill="#1e293b">clear_buf_upload(pipe 2)：丢弃 ring / 驱动里已暂存但未读的数据</text>
+<line x1="1019.3333333333334" y1="461" x2="1286" y2="461" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,461 1286,454.8 1286,467.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="461" r="3.6" fill="#27364a"/>
+<path d="M 1019.3333333333334 486 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,530 1031.3333333333335,523.8 1031.3333333333335,536.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="488" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="501.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="1127.3333333333335" y="502" font-size="15.5" fill="#1e293b">acq_aborted = TRUE；g_free(buffer)、g_free(filter_buf)；</text>
+<text x="1127.3333333333335" y="523" font-size="15.5" fill="#1e293b">read_thread_timer_end()（还原定时器精度）；线程 return</text>
+<rect x="209.4883333333339" y="544" width="783.6899999999989" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="211.4883333333339" y="550" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="224.4883333333339" y="563.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="245.4883333333339" y="564" font-size="15.5" fill="#1e293b">5 ms 定时器 acquisition_check_cb()：读到 acq_aborted == TRUE → sr_dev_acquisition_stop(sdi) →</text>
+<text x="245.4883333333339" y="585" font-size="15.5" fill="#1e293b">dev_acquisition_stop() → ch32h417_libusb_acquisition_stop()</text>
+<line x1="462" y1="602" x2="728.6666666666667" y2="602" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,602 728.6666666666667,595.8 728.6666666666667,608.2" fill="#27364a"/>
+<circle cx="462" cy="602" r="3.6" fill="#27364a"/>
+<path d="M 740.6666666666667 627 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,671 752.6666666666667,664.8 752.6666666666667,677.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="629" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="642.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="848.6666666666667" y="643" font-size="15.5" fill="#1e293b">finish_acquisition() ① send_stop_command_once()：stop_sent 已为 TRUE → 不重复发 0xA3（协议要求一次会话只发</text>
+<text x="848.6666666666667" y="664" font-size="15.5" fill="#1e293b">一次）</text>
+<path d="M 740.6666666666667 695 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,725 752.6666666666667,718.8 752.6666666666667,731.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="697" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="710.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="848.6666666666667" y="711" font-size="15.5" fill="#1e293b">② sr_session_source_remove(定时器)　③ g_thread_join(read_thread) 等读线程真正退出</text>
+<rect x="258.00333333333356" y="737" width="686.6599999999996" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="260.00333333333356" y="743" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="273.00333333333356" y="756.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="294.00333333333356" y="757" font-size="15.5" fill="#1e293b">④ std_session_send_df_end() → SR_DF_END（经数据回调送达会话：running = FALSE →</text>
+<text x="294.00333333333356" y="778" font-size="15.5" fill="#1e293b">g_main_loop_quit）</text>
+<line x1="740.6666666666667" y1="795" x2="474" y2="795" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,795 474,788.8 474,801.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="795" r="3.6" fill="#27364a"/>
+<rect x="640.198333333334" y="810" width="758.269999999999" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="642.198333333334" y="816" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="655.198333333334" y="829.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="676.198333333334" y="830" font-size="15.5" fill="#1e293b">⑤ stop_upload_ring(): set_buf_upload_ex(0, pipe 2) 拆除上传环；soft_trigger_logic_free(stl)</text>
+<line x1="740.6666666666667" y1="847" x2="1286" y2="847" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,847 1286,840.8 1286,853.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="847" r="3.6" fill="#27364a"/>
+<path d="M 462 872 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,916 474,909.8 474,922.2" fill="#27364a"/>
+<rect x="536" y="874" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="887.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="570" y="888" font-size="15.5" fill="#1e293b">device_-&gt;run() 返回 → set_capture_state(Stopped) → data_held_ = TRUE, data_saved_ = FALSE →</text>
+<text x="570" y="909" font-size="15.5" fill="#1e293b">free_unused_memory()</text>
+<rect x="24" y="944" width="1712" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="944" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="960.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="961.5" font-size="13.8" font-weight="600" fill="#0e7490">[“重复采集”已勾选，且不是因链路停止而结束]</text>
+<path d="M 462 984 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1014 474,1007.8 474,1020.2" fill="#27364a"/>
+<rect x="536" y="986" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="999.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="570" y="1000" font-size="15.5" fill="#1e293b">on_notify_acq_done() → sampling_thread_.join() → start_capture() 再跑一轮（回到图 1）</text>
+<rect x="0" y="1066" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1066" width="6" height="38" fill="#475569"/>
+<text x="20" y="1091.5" font-size="17" font-weight="700" fill="#0f172a">路径 B 「用户点 Stop」——GUI 线程发起，finish_acquisition() 在采样线程的 GLib 主循环里执行</text>
+<text x="1742" y="1091" font-size="13.2" fill="#64748b" text-anchor="end">session.cpp: stop_capture() · libsigrok/src/session.c: sr_session_stop()</text>
+<rect x="48.46666666666658" y="1116" width="548.4000000000002" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="50.46666666666658" y="1122" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="63.46666666666658" y="1135.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="84.46666666666658" y="1136" font-size="15.5" fill="#1e293b">Session::stop_capture() → device_-&gt;stop() → sr_session_stop() →</text>
+<text x="84.46666666666658" y="1157" font-size="15.5" fill="#1e293b">g_main_context_invoke(session_stop_sync)</text>
+<line x1="183.33333333333334" y1="1174" x2="450" y2="1174" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1174 450,1167.8 450,1180.2" fill="#27364a"/>
+<circle cx="183.33333333333334" cy="1174" r="3.6" fill="#27364a"/>
+<path d="M 462 1199 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1229 474,1222.8 474,1235.2" fill="#27364a"/>
+<rect x="536" y="1201" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="1214.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="570" y="1215" font-size="15.5" fill="#1e293b">session_stop_sync(): sr_dev_acquisition_stop(sdi) → finish_acquisition()</text>
+<rect x="24" y="1255" width="1712" height="142" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1255" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1271.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1272.5" font-size="13.8" font-weight="600" fill="#0e7490">[读线程还没发过 0xA3]</text>
+<rect x="812.0933333333332" y="1285" width="414.4800000000003" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="814.0933333333332" y="1291" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.0933333333332" y="1304.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="848.0933333333332" y="1305" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3 STOP_LOGIC</text>
+<line x1="740.6666666666667" y1="1322" x2="1286" y2="1322" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,1322 1286,1315.8 1286,1328.2" fill="#27364a"/>
+<circle cx="740.6666666666667" cy="1322" r="3.6" fill="#27364a"/>
+<rect x="1326.0383333333334" y="1337" width="222.5900000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1328.0383333333334" y="1343" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1341.0383333333334" y="1356.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="1362.0383333333334" y="1357" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B</text>
+<line x1="1298" y1="1374" x2="1564.6666666666667" y2="1374" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1576.6666666666667,1374 1564.6666666666667,1367.8 1564.6666666666667,1380.2" fill="#27364a"/>
+<circle cx="1298" cy="1374" r="3.6" fill="#27364a"/>
+<path d="M 740.6666666666667 1419 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="740.6666666666667,1449 752.6666666666667,1442.8 752.6666666666667,1455.2" fill="#27364a"/>
+<rect x="814.6666666666667" y="1421" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="827.6666666666667" y="1434.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="848.6666666666667" y="1435" font-size="15.5" fill="#1e293b">同路径 A 的 ②–⑤：remove 定时器 → join 读线程 → SR_DF_END → 拆上传环 → 释放触发逻辑</text>
+<rect x="8" y="1461" width="747.7299999999991" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="10" y="1467" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="23" y="1480.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="44" y="1481" font-size="15.5" fill="#1e293b">sampling_thread_.join()：等采样线程随主循环退出后返回 → 按钮复位为 Start（capture_state =</text>
+<text x="44" y="1502" font-size="15.5" fill="#1e293b">Stopped）</text>
+<line x1="183.33333333333334" y1="1519" x2="450" y2="1519" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,1519 450,1512.8 450,1525.2" fill="#27364a"/>
+<circle cx="183.33333333333334" cy="1519" r="3.6" fill="#27364a"/>
+<rect x="0" y="1554" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1554" width="6" height="38" fill="#475569"/>
+<text x="20" y="1579.5" font-size="17" font-weight="700" fill="#0f172a">路径 C 「500 ms 没读到数据」——板载按键停止 / 采样率超出链路承载 / 板子被拔</text>
+<text x="1742" y="1579" font-size="13.2" fill="#64748b" text-anchor="end">读线程 link_dead 分支</text>
+<path d="M 1019.3333333333334 1614 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1658 1031.3333333333335,1651.8 1031.3333333333335,1664.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1616" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1629.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="1127.3333333333335" y="1630" font-size="15.5" fill="#1e293b">query 失败、transfer_count == 0 或 read 失败，持续 ≥ 500 ms → link_dead =</text>
+<text x="1127.3333333333335" y="1651" font-size="15.5" fill="#1e293b">TRUE，跳出主循环</text>
+<rect x="767.2866666666669" y="1672" width="782.7599999999996" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="769.2866666666669" y="1678" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="782.2866666666669" y="1691.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="803.2866666666669" y="1692" font-size="15.5" fill="#1e293b">key_seq_changed()：超时临时改 20 ms → 0xA4 GET_LOGIC_PARAMS → 0xB4 [宽度, 分频, 按键计数] →</text>
+<text x="803.2866666666669" y="1713" font-size="15.5" fill="#1e293b">还原 500 ms</text>
+<line x1="1019.3333333333334" y1="1730" x2="1286" y2="1730" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,1730 1286,1723.8 1286,1736.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="1730" r="3.6" fill="#27364a"/>
+<rect x="24" y="1759" width="1712" height="196" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="1759" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="1775.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="1776.5" font-size="13.8" font-weight="600" fill="#c2740c">[按键计数 ≠ last_key_seq]</text>
+<path d="M 1019.3333333333334 1799 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1843 1031.3333333333335,1836.8 1031.3333333333335,1849.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1801" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1814.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="1127.3333333333335" y="1815" font-size="15.5" fill="#1e293b">link_stop_reason = LINK_STOP_NONE —— 认定是板载按键停止（不报链路问题，不误</text>
+<text x="1127.3333333333335" y="1836" font-size="15.5" fill="#1e293b">导用户去降采样率）</text>
+<line x1="24" y1="1869" x2="1736" y2="1869" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="1891" font-size="13.8" font-weight="600" fill="#c2740c">[计数没变 / 固件不支持按键计数]</text>
+<path d="M 1019.3333333333334 1905 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,1935 1031.3333333333335,1928.8 1031.3333333333335,1941.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="1907" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="1920.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="1127.3333333333335" y="1921" font-size="15.5" fill="#1e293b">link_stop_reason = LINK_STOP_NO_DATA —— 链路带不动该采样率，或设备已掉线</text>
+<rect x="898.7266666666667" y="1967" width="519.8800000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="900.7266666666667" y="1973" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="913.7266666666667" y="1986.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">23</text>
+<text x="934.7266666666667" y="1987" font-size="15.5" fill="#1e293b">send_stop_command_once() → 0xA3；clear_buf_upload(pipe 2)</text>
+<line x1="1019.3333333333334" y1="2004" x2="1286" y2="2004" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1298,2004 1286,1997.8 1286,2010.2" fill="#27364a"/>
+<circle cx="1019.3333333333334" cy="2004" r="3.6" fill="#27364a"/>
+<path d="M 1019.3333333333334 2029 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,2073 1031.3333333333335,2066.8 1031.3333333333335,2079.2" fill="#27364a"/>
+<rect x="1093.3333333333335" y="2031" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="2044.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">24</text>
+<text x="1127.3333333333335" y="2045" font-size="15.5" fill="#1e293b">link_rate = 已收字节 / 耗时；stat_rate = link_rate；stat_need = samplerate ×</text>
+<text x="1127.3333333333335" y="2066" font-size="15.5" fill="#1e293b">unitsize；写 info 日志；acq_aborted = TRUE；return</text>
+<path d="M 462 2097 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="462,2127 474,2120.8 474,2133.2" fill="#27364a"/>
+<rect x="536" y="2099" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="549" y="2112.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">25</text>
+<text x="570" y="2113" font-size="15.5" fill="#1e293b">5 ms 定时器 → finish_acquisition()（同路径 A 收尾）</text>
+<path d="M 183.33333333333334 2149 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="183.33333333333334,2179 195.33333333333334,2172.8 195.33333333333334,2185.2" fill="#27364a"/>
+<rect x="257.33333333333337" y="2151" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="270.33333333333337" y="2164.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">26</text>
+<text x="291.33333333333337" y="2165" font-size="15.5" fill="#1e293b">report_link_stop_reason()：界面提示链路停止原因，并清掉“重复采集”标志</text>
+<rect x="1127.3333333333335" y="2197" width="620" height="124.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1128.3333333333335" y="2198" width="5" height="122.5" rx="2.5" fill="#d99a1e"/>
+<text x="1144.3333333333335" y="2221.5" font-size="14.3" fill="#334155">若 0xA0 的第 3 字节 KEY = 1：采集期间按下板载按键由设备侧直接停止采集，主机只会看</text>
+<text x="1144.3333333333335" y="2243" font-size="14.3" fill="#334155">到数据停止（无任何通知）→ 走本路径，再靠 0xA4 的按键计数区分原因。</text>
+<text x="1144.3333333333335" y="2264.5" font-size="14.3" fill="#334155">设备侧缓冲共 16 块 × 16 KiB = 256 KiB（200 MB/s 下 ≈1.3 ms、400 MB/s 下 ≈0.66 ms</text>
+<text x="1144.3333333333335" y="2286" font-size="14.3" fill="#334155">就会写满）：主机停止取数导致写满时，固件同样静默停采并复位内部指针 —— 这也是必须保</text>
+<text x="1144.3333333333335" y="2307.5" font-size="14.3" fill="#334155">留 500 ms 无数据判定的原因。</text>
+<rect x="0" y="2351.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="2351.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="2377" font-size="17" font-weight="700" fill="#0f172a">路径 D 「内存不足」——PulseView 主动停止</text>
+<text x="1742" y="2376.5" font-size="13.2" fill="#64748b" text-anchor="end">pulseview/pv/session.cpp: feed_in_logic()</text>
+<path d="M 1019.3333333333334 2411.5 h 58 v 65 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1019.3333333333334,2476.5 1031.3333333333335,2470.3 1031.3333333333335,2482.7" fill="#27364a"/>
+<rect x="1093.3333333333335" y="2413.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="1106.3333333333335" y="2427" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">27</text>
+<text x="1127.3333333333335" y="2427.5" font-size="15.5" fill="#1e293b">PulseView Session::feed_in_logic()（在读线程内执行）：每 MemoryCheckInterval</text>
+<text x="1127.3333333333335" y="2448.5" font-size="15.5" fill="#1e293b">个逻辑包检查一次可用内存；低于 MemoryStopThreshold → out_of_memory_ =</text>
+<text x="1127.3333333333335" y="2469.5" font-size="15.5" fill="#1e293b">TRUE → 发 memory_exhausted 信号 → 界面走路径 B 停止</text>
+<rect x="709.3333333333334" y="2496.5" width="620" height="60" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="710.3333333333334" y="2497.5" width="5" height="58" rx="2.5" fill="#3b82f6"/>
+<text x="726.3333333333334" y="2521" font-size="14.3" fill="#334155">会话与解码器都在 sr_session_send() 内同步消费数据；任何一处变慢都会拉长两次</text>
+<text x="726.3333333333334" y="2542.5" font-size="14.3" fill="#334155">read_endpoint 的间隔 —— 驱动每秒统计的最大读间隔就是用来暴露这类停顿的。</text><text x="1722" y="2601" font-size="12" fill="#94a3b8" text-anchor="end">依据：libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.zh_CN.md</text></svg>

@@ -2,7 +2,7 @@
 
 [English](building.md) · [返回 README](../README_zh_CN.md)
 
-本工程用 CMake 构建，三个顶层库（libsigrok / libsigrokcxx / libsigrokdecode）、命令行工具 `u3logicanalyzer-cli`、MCP 服务器与主程序 U3LogicAnalyzer 都由 `build.sh` 一次编完（共六步）。日常操作见 [使用说明](usage.zh_CN.md)。
+本工程用 CMake 构建，三个顶层库（libsigrok / libsigrokcxx / libsigrokdecode）、命令行工具 `u3logicanalyzer-cli`、MCP 服务器与主程序 U3LogicAnalyzer 都由 `build.sh` 一次编完（共六步）。日常操作见 [使用说明](usage.zh_CN.md)；Android（arm64）目标见 [Android 构建](building-android.zh_CN.md)。
 
 ## 环境要求
 
@@ -39,6 +39,20 @@ pacman -S --needed --noconfirm \
 
 > `qtN-static` 在 Qt 发版重建期间会从 mingw64 仓库消失，所以脚本把它单独安装：
 > 缺这一个不会中断其余环境的部署，装完会给出提示。
+
+### Windows 静态 Qt
+
+MSYS2 仓库中的 `mingw-w64-x86_64-qt6-static` 仍是 Qt 6.11。本工程的 Windows 构建使用 Qt 6.12.1：
+在本地编译的静态 Qt，安装在 MSYS2 前缀 `/mingw64/qt6-static-6.12.1`（`D:\msys64\mingw64\qt6-static-6.12.1`）。
+该目录存在时 `build.sh` 自动使用它；`PV_QT_PREFIX` 可以另行指定前缀：
+
+```bash
+PV_QT_PREFIX=/mingw64/qt6-static-6.12.1 ./build.sh --static --package
+```
+
+编译方式与下文「静态 Qt（可选）」一节相同：`qtbase` 以 `-static -release` 配置，再用
+`qt-configure-module` 把 `qtsvg` 装入同一前缀。Android 包的 `androiddeployqt` 也取自这一份构建
+（`QT_HOST_PATH`，见 [Android 构建](building-android.zh_CN.md)）。
 
 ## Linux（Debian / Ubuntu）
 

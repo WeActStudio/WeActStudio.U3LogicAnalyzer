@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="3575" viewBox="0 0 1760 3575" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1760" height="3575" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">Figure 1 · Starting a capture: from the click on Start to a ready read thread (all of acquisition_start)</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok driver wch-ch32h417-libusb · logic mode (ADC mode swaps 0xA3/0xA0/0xA2 for 0xA9/0xA6+0xA7/0xA8 and sends data on EP 0x83)</text><rect x="1606.04" y="28" width="115.96000000000001" height="26" rx="13" fill="#0f172a"/><text x="1664.02" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">Detailed · 1/5</text><rect x="54.000000000000014" y="102" width="218.85714285714286" height="64" rx="11" fill="#6c5ce7"/><text x="163.42857142857144" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Qt GUI main thread</text><text x="163.42857142857144" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">MainBar · Session (Qt event loop)</text><rect x="292.85714285714283" y="102" width="218.85714285714286" height="64" rx="11" fill="#0b7285"/><text x="402.2857142857143" y="130" font-size="15.6" font-weight="700" fill="#ffffff" text-anchor="middle">PulseView sampling thread</text><text x="402.2857142857143" y="151" font-size="6.7" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sample_thread_proc → sr_session_start() → sr_session_run()</text><rect x="531.7142857142857" y="102" width="218.85714285714286" height="64" rx="11" fill="#2f9e44"/><text x="641.1428571428571" y="130" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle">Driver control flow (sampling thread)</text><text x="641.1428571428571" y="151" font-size="7.6" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">ch32h417_libusb_acquisition_start / finish_acquisition</text><rect x="770.5714285714286" y="102" width="218.85714285714286" height="64" rx="11" fill="#e8590c"/><text x="880" y="130" font-size="11.9" font-weight="700" fill="#ffffff" text-anchor="middle">Driver read thread ch32h417-read</text><text x="880" y="151" font-size="10.3" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB read buffer</text><rect x="1009.4285714285714" y="102" width="218.85714285714286" height="64" rx="11" fill="#862e9c"/><text x="1118.857142857143" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB transport</text><text x="1118.857142857143" y="151" font-size="8.2" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb async ring 32×256 KiB / CH375 kernel buffer</text><rect x="1248.2857142857144" y="102" width="218.85714285714286" height="64" rx="11" fill="#475569"/><text x="1357.7142857142858" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 firmware</text><text x="1357.7142857142858" y="151" font-size="8.3" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 commands · EP 0x82 sample stream</text><rect x="1487.1428571428573" y="102" width="218.85714285714286" height="64" rx="11" fill="#1971c2"/><text x="1596.5714285714287" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Session → PulseView</text><text x="1596.5714285714287" y="151" font-size="11.5" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="163.42857142857144" y1="166" x2="163.42857142857144" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="402.2857142857143" y1="166" x2="402.2857142857143" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="641.1428571428571" y1="166" x2="641.1428571428571" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="880" y1="166" x2="880" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1118.857142857143" y1="166" x2="1118.857142857143" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1357.7142857142858" y1="166" x2="1357.7142857142858" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1596.5714285714287" y1="166" x2="1596.5714285714287" y2="3541" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="0" y="218" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="218" width="6" height="38" fill="#475569"/>
+<text x="20" y="243.5" font-size="17" font-weight="700" fill="#0f172a">Stage 0 &quot;The user clicks Start&quot; — the sampling thread takes over</text>
+<text x="1742" y="243" font-size="13.2" fill="#64748b" text-anchor="end">pulseview/pv/session.cpp · libsigrok/src/session.c</text>
+<rect x="112.19714285714281" y="268" width="341.32000000000016" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="114.19714285714281" y="274" width="26" height="18" rx="5" fill="#6c5ce7"/>
+<text x="127.19714285714281" y="287.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="148.1971428571428" y="288" font-size="15.5" fill="#1e293b">click Start → Session::start_capture()</text>
+<line x1="163.42857142857144" y1="305" x2="390.2857142857143" y2="305" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,305 390.2857142857143,298.8 390.2857142857143,311.2" fill="#27364a"/>
+<circle cx="163.42857142857144" cy="305" r="3.6" fill="#27364a"/>
+<path d="M 402.2857142857143 330 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,374 414.2857142857143,367.8 414.2857142857143,380.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="332" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="345.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="510.2857142857143" y="346" font-size="15.5" fill="#1e293b">stop_capture() stops the previous run (if any); checks that ≥ 1 channel is enabled; clears the old segments and</text>
+<text x="510.2857142857143" y="367" font-size="15.5" fill="#1e293b">trigger flags; apply_channel_filters()</text>
+<path d="M 402.2857142857143 398 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,442 414.2857142857143,435.8 414.2857142857143,448.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="400" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="413.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="510.2857142857143" y="414" font-size="15.5" fill="#1e293b">sampling_thread_ = std::thread(&amp;Session::sample_thread_proc)   ←   from here on the sampling thread is in</text>
+<text x="510.2857142857143" y="435" font-size="15.5" fill="#1e293b">control</text>
+<path d="M 402.2857142857143 466 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,510 414.2857142857143,503.8 414.2857142857143,516.2" fill="#27364a"/>
+<rect x="476.2857142857143" y="468" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="481.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="510.2857142857143" y="482" font-size="15.5" fill="#1e293b">sample_thread_proc: read_config(SAMPLERATE); clears the signal data; device_-&gt;start() →</text>
+<text x="510.2857142857143" y="503" font-size="15.5" fill="#1e293b">sigrok::Session::start()</text>
+<rect x="123.04928571428633" y="524" width="797.3299999999987" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="125.04928571428633" y="530" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="138.04928571428633" y="543.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="159.04928571428633" y="544" font-size="15.5" fill="#1e293b">sr_session_start(): sr_config_commit() commits the settings → sr_dev_acquisition_start(sdi) →</text>
+<text x="159.04928571428633" y="565" font-size="15.5" fill="#1e293b">ch32h417_libusb_acquisition_start()</text>
+<line x1="402.2857142857143" y1="582" x2="629.1428571428571" y2="582" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,582 629.1428571428571,575.8 629.1428571428571,588.2" fill="#27364a"/>
+<circle cx="402.2857142857143" cy="582" r="3.6" fill="#27364a"/>
+<path d="M 641.1428571428571 607 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,651 653.1428571428571,644.8 653.1428571428571,657.2" fill="#27364a"/>
+<rect x="715.1428571428571" y="609" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="622.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="749.1428571428571" y="623" font-size="15.5" fill="#1e293b">reset: sent_samples=0 · num_frames=0 · frame_open=FALSE · acq_started=FALSE · link_stop_reason=NONE ·</text>
+<text x="749.1428571428571" y="644" font-size="15.5" fill="#1e293b">link_rate=0</text>
+<rect x="0" y="685" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="685" width="6" height="38" fill="#475569"/>
+<text x="20" y="710.5" font-size="17" font-weight="700" fill="#0f172a">Stage 1 &quot;Clear the way&quot; — drain the command endpoint, drop the old upload ring, make sure the device is idle</text>
+<rect x="603.785" y="735" width="552.4300000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="605.785" y="741" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="618.785" y="754.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="639.785" y="755" font-size="15.5" fill="#1e293b">flush_cmd_endpoint(): set_timeout_ex(1 ms ×4) → g_usleep(1 ms)</text>
+<line x1="641.1428571428571" y1="772" x2="1106.857142857143" y2="772" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,772 1106.857142857143,765.8 1106.857142857143,778.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="772" r="3.6" fill="#27364a"/>
+<rect x="24" y="801" width="1712" height="194" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="801" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="817.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="818.5" font-size="13.8" font-weight="600" fill="#7c3aed">up to 10 times, 1 ms apart — drain the responses the previous session left in EP 0x81</text>
+<rect x="660.05" y="831" width="439.90000000000015" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="662.05" y="837" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="675.05" y="850.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="696.05" y="851" font-size="15.5" fill="#1e293b">read_endpoint(EP 0x81, 32 B) (1 ms short timeout)</text>
+<line x1="641.1428571428571" y1="868" x2="1106.857142857143" y2="868" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,868 1106.857142857143,861.8 1106.857142857143,874.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="868" r="3.6" fill="#27364a"/>
+<rect x="1160.4707142857142" y="883" width="155.63000000000005" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1162.4707142857142" y="889" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1175.4707142857142" y="902.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="1196.4707142857142" y="903" font-size="15.5" fill="#1e293b">bulk IN EP 0x81</text>
+<line x1="1118.857142857143" y1="920" x2="1345.7142857142858" y2="920" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,920 1345.7142857142858,913.8 1345.7142857142858,926.2" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="920" r="3.6" fill="#27364a"/>
+<rect x="933.0857142857144" y="935" width="610.3999999999996" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="935.0857142857144" y="941" width="26" height="18" rx="5" fill="#475569"/>
+<text x="948.0857142857144" y="954.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="969.0857142857144" y="955" font-size="15.5" fill="#5b6b82">leftover response → dropped with a warning; timeout / 0 bytes → flush done</text>
+<line x1="1357.7142857142858" y1="972" x2="1130.857142857143" y2="972" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,972 1130.857142857143,965.8 1130.857142857143,978.2" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="972" r="3.6" fill="#6b7c93"/>
+<rect x="657.415" y="1007" width="445.1700000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="659.415" y="1013" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="672.415" y="1026.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="693.415" y="1027" font-size="15.5" fill="#1e293b">restore USB_TIMEOUT = 500 ms ×4 → g_usleep(1 ms)</text>
+<line x1="641.1428571428571" y1="1044" x2="1106.857142857143" y2="1044" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1044 1106.857142857143,1037.8 1106.857142857143,1050.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1044" r="3.6" fill="#27364a"/>
+<rect x="483.04000000000065" y="1059" width="793.9199999999987" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="485.04000000000065" y="1065" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="498.04000000000065" y="1078.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="519.0400000000006" y="1079" font-size="15.5" fill="#1e293b">set_buf_upload_ex(0, pipe 2) · set_buf_upload_ex(0, pipe 3)   — turns the previous upload ring off</text>
+<line x1="641.1428571428571" y1="1096" x2="1106.857142857143" y2="1096" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1096 1106.857142857143,1089.8 1106.857142857143,1102.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1096" r="3.6" fill="#27364a"/>
+<rect x="883.8571428571429" y="1117" width="470" height="146" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="884.8571428571429" y="1118" width="5" height="144" rx="2.5" fill="#3b82f6"/>
+<text x="900.8571428571429" y="1141.5" font-size="14.3" fill="#334155">libusb: stream_stop() cancels every bulk IN in flight in the</text>
+<text x="900.8571428571429" y="1163" font-size="14.3" fill="#334155">ring and reclaims the slots; CH375: buffered upload in the</text>
+<text x="900.8571428571429" y="1184.5" font-size="14.3" fill="#334155">kernel is closed.</text>
+<text x="900.8571428571429" y="1206" font-size="14.3" fill="#334155">The ring goes before the commands so that transfers still in</text>
+<text x="900.8571428571429" y="1227.5" font-size="14.3" fill="#334155">flight on an idle device do not keep timing out and pushing the</text>
+<text x="900.8571428571429" y="1249" font-size="14.3" fill="#334155">later commands back.</text>
+<rect x="526.1300000000003" y="1273" width="707.7399999999992" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="528.1300000000003" y="1279" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="541.1300000000003" y="1292.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="562.1300000000003" y="1293" font-size="15.5" fill="#1e293b">0xA3 STOP_LOGIC · len=0 · 64 B (pre-stop; no response, returns as soon as it is sent)</text>
+<line x1="641.1428571428571" y1="1310" x2="1106.857142857143" y2="1310" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1310 1106.857142857143,1303.8 1106.857142857143,1316.2" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1310" r="3.6" fill="#27364a"/>
+<rect x="1057.3957142857141" y="1325" width="361.7800000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1059.3957142857141" y="1331" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1072.3957142857141" y="1344.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="1093.3957142857141" y="1345" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B   [ A3 00 00 … 00 ]</text>
+<line x1="1118.857142857143" y1="1362" x2="1345.7142857142858" y2="1362" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,1362 1345.7142857142858,1355.8 1345.7142857142858,1368.2" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="1362" r="3.6" fill="#27364a"/>
+<rect x="1122.7142857142858" y="1383" width="470" height="81.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1123.7142857142858" y="1384" width="5" height="79.5" rx="2.5" fill="#d99a1e"/>
+<text x="1139.7142857142858" y="1407.5" font-size="14.3" fill="#334155">0xA3 draws no response from an idle device; if the previous</text>
+<text x="1139.7142857142858" y="1429" font-size="14.3" fill="#334155">run ended badly and the device is still uploading, this step</text>
+<text x="1139.7142857142858" y="1450.5" font-size="14.3" fill="#334155">brings it back to idle. A failed send is only a warning.</text>
+<rect x="0" y="1494.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="1494.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="1520" font-size="17" font-weight="700" fill="#0f172a">Stage 2 &quot;Send the capture settings&quot; — 0xA0: sample width / divider index / key stop enable</text>
+<text x="1742" y="1519.5" font-size="13.2" fill="#64748b" text-anchor="end">protocol.c: set_logic_params()</text>
+<rect x="482.5750000000006" y="1544.5" width="794.8499999999988" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="484.5750000000006" y="1550.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="497.5750000000006" y="1564" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="518.5750000000006" y="1564.5" font-size="15.5" fill="#1e293b">send_command(0xA0, len=3, [W, DIV, KEY])   →   64-byte fixed packet: cmd, len, data…, zero padded</text>
+<line x1="641.1428571428571" y1="1581.5" x2="1106.857142857143" y2="1581.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,1581.5 1106.857142857143,1575.3 1106.857142857143,1587.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="1581.5" r="3.6" fill="#27364a"/>
+<rect x="1026.0857142857142" y="1596.5" width="424.40000000000015" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1028.0857142857142" y="1602.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1041.0857142857142" y="1616" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">16</text>
+<text x="1062.0857142857142" y="1616.5" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B   [ A0 03 W DIV KEY 00 … ]</text>
+<line x1="1118.857142857143" y1="1633.5" x2="1345.7142857142858" y2="1633.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,1633.5 1345.7142857142858,1627.3 1345.7142857142858,1639.7" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="1633.5" r="3.6" fill="#27364a"/>
+<rect x="1003.2857142857142" y="1654.5" width="470" height="275" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="1004.2857142857142" y="1655.5" width="5" height="273" rx="2.5" fill="#d99a1e"/>
+<text x="1020.2857142857142" y="1679" font-size="14.3" fill="#334155">W = sample width: 0x08 = 8 channels (1 B per sample, bits 0–7</text>
+<text x="1020.2857142857142" y="1700.5" font-size="14.3" fill="#334155">only); 0x10 = 16 channels (2 B per sample, little-endian: low</text>
+<text x="1020.2857142857142" y="1722" font-size="14.3" fill="#334155">byte CH0–7, high byte CH8–15).</text>
+<text x="1020.2857142857142" y="1743.5" font-size="14.3" fill="#334155">DIV = divider index: USB 3.0 has 25 rates (0x00 = 200 MHz …</text>
+<text x="1020.2857142857142" y="1765" font-size="14.3" fill="#334155">0x18 = 4 MHz); USB 2.0 has 8 at 8ch / 6 at 16ch (the firmware</text>
+<text x="1020.2857142857142" y="1786.5" font-size="14.3" fill="#334155">adds 0x11 / 0x13 before looking the table up).</text>
+<text x="1020.2857142857142" y="1808" font-size="14.3" fill="#334155">An index out of range falls back to 4 MHz without an error, so</text>
+<text x="1020.2857142857142" y="1829.5" font-size="14.3" fill="#334155">the host has to find the index in the rate table itself and</text>
+<text x="1020.2857142857142" y="1851" font-size="14.3" fill="#334155">report SR_ERR_ARG when it is not there.</text>
+<text x="1020.2857142857142" y="1872.5" font-size="14.3" fill="#334155">KEY = 1: a press of the board key during the capture stops it</text>
+<text x="1020.2857142857142" y="1894" font-size="14.3" fill="#334155">on the device side; 0: the key is ignored (firmware v1 does</text>
+<text x="1020.2857142857142" y="1915.5" font-size="14.3" fill="#334155">not read this byte).</text>
+<rect x="861.4757142857147" y="1939.5" width="753.619999999999" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="863.4757142857147" y="1945.5" width="26" height="18" rx="5" fill="#475569"/>
+<text x="876.4757142857147" y="1959" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">17</text>
+<text x="897.4757142857147" y="1959.5" font-size="15.5" fill="#5b6b82">bulk IN EP 0x81 · 32 B → 0xB0 01 00 00 … (response code = 0xA0 | 0x10, status 0x00 = success)</text>
+<line x1="1357.7142857142858" y1="1976.5" x2="1130.857142857143" y2="1976.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,1976.5 1130.857142857143,1970.3 1130.857142857143,1982.7" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="1976.5" r="3.6" fill="#6b7c93"/>
+<rect x="486.1400000000006" y="1991.5" width="787.7199999999988" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="488.1400000000006" y="1997.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="501.1400000000006" y="2011" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">18</text>
+<text x="522.1400000000006" y="2011.5" font-size="15.5" fill="#5b6b82">receive_response(0xB0): checks the response code and that all 32 B arrived; status other than 0</text>
+<text x="522.1400000000006" y="2032.5" font-size="15.5" fill="#5b6b82">is a failure</text>
+<line x1="1118.857142857143" y1="2049.5" x2="653.1428571428571" y2="2049.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="641.1428571428571,2049.5 653.1428571428571,2043.3 653.1428571428571,2055.7" fill="#6b7c93"/>
+<circle cx="1118.857142857143" cy="2049.5" r="3.6" fill="#6b7c93"/>
+<rect x="1122.7142857142858" y="2070.5" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="1123.7142857142858" y="2071.5" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="1139.7142857142858" y="2095" font-size="14.3" fill="#334155">The firmware sets the parallel capture clock divider from</text>
+<text x="1139.7142857142858" y="2116.5" font-size="14.3" fill="#334155">DIV with UHSIF_Clock_Set(); the host only carries on once</text>
+<text x="1139.7142857142858" y="2138" font-size="14.3" fill="#334155">the response is in (on failure acquisition_start returns an</text>
+<text x="1139.7142857142858" y="2159.5" font-size="14.3" fill="#334155">error).</text>
+<rect x="0" y="2203.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="2203.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="2229" font-size="17" font-weight="700" fill="#0f172a">Stage 3 &quot;Upload ring first, then start sampling&quot; — receive before send, so the first data is not lost</text>
+<rect x="585.3400000000001" y="2253.5" width="589.3199999999997" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="587.3400000000001" y="2259.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="600.3400000000001" y="2273" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">19</text>
+<text x="621.3400000000001" y="2273.5" font-size="15.5" fill="#1e293b">set_buf_upload_ex(1, PIPE_LOGIC_DATA = 2, 1 MiB)   — the ring goes up</text>
+<line x1="641.1428571428571" y1="2290.5" x2="1106.857142857143" y2="2290.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,2290.5 1106.857142857143,2284.3 1106.857142857143,2296.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2290.5" r="3.6" fill="#27364a"/>
+<rect x="883.8571428571429" y="2311.5" width="470" height="146" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="884.8571428571429" y="2312.5" width="5" height="144" rx="2.5" fill="#3b82f6"/>
+<text x="900.8571428571429" y="2336" font-size="14.3" fill="#334155">libusb back end: stream_start() submits 32 asynchronous</text>
+<text x="900.8571428571429" y="2357.5" font-size="14.3" fill="#334155">bulk INs on EP 0x82, 256 KiB per slot (16 × 16 KiB SuperSpeed</text>
+<text x="900.8571428571429" y="2379" font-size="14.3" fill="#334155">burst) → 8 MiB in flight;</text>
+<text x="900.8571428571429" y="2400.5" font-size="14.3" fill="#334155">about 20 ms of headroom at the full 400 MB/s; every</text>
+<text x="900.8571428571429" y="2422" font-size="14.3" fill="#334155">completion callback stages the data and resubmits at once.</text>
+<text x="900.8571428571429" y="2443.5" font-size="14.3" fill="#334155">CH375 back end: handed to buffered upload in CH375WDM.sys.</text>
+<rect x="521.7900000000004" y="2467.5" width="716.419999999999" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="523.7900000000004" y="2473.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="536.7900000000004" y="2487" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">20</text>
+<text x="557.7900000000004" y="2487.5" font-size="15.5" fill="#1e293b">send_command(0xA2 START_LOGIC, len=0)   — no response, returns as soon as it is sent</text>
+<line x1="641.1428571428571" y1="2504.5" x2="1106.857142857143" y2="2504.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1118.857142857143,2504.5 1106.857142857143,2498.3 1106.857142857143,2510.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="2504.5" r="3.6" fill="#27364a"/>
+<rect x="1057.3957142857141" y="2519.5" width="361.7800000000001" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="1059.3957142857141" y="2525.5" width="26" height="18" rx="5" fill="#862e9c"/>
+<text x="1072.3957142857141" y="2539" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">21</text>
+<text x="1093.3957142857141" y="2539.5" font-size="15.5" fill="#1e293b">bulk OUT EP 0x01 · 64 B   [ A2 00 00 … 00 ]</text>
+<line x1="1118.857142857143" y1="2556.5" x2="1345.7142857142858" y2="2556.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1357.7142857142858,2556.5 1345.7142857142858,2550.3 1345.7142857142858,2562.7" fill="#27364a"/>
+<circle cx="1118.857142857143" cy="2556.5" r="3.6" fill="#27364a"/>
+<rect x="877.2857142857147" y="2571.5" width="721.9999999999991" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="879.2857142857147" y="2577.5" width="26" height="18" rx="5" fill="#475569"/>
+<text x="892.2857142857147" y="2591" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">22</text>
+<text x="913.2857142857147" y="2591.5" font-size="15.5" fill="#5b6b82">EP 0x82 starts streaming bulk IN: raw samples (no header, no length, no separator; block</text>
+<text x="913.2857142857147" y="2612.5" font-size="15.5" fill="#5b6b82">boundaries follow the internal buffer)</text>
+<line x1="1357.7142857142858" y1="2629.5" x2="1130.857142857143" y2="2629.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="1118.857142857143,2629.5 1130.857142857143,2623.3 1130.857142857143,2635.7" fill="#6b7c93"/>
+<circle cx="1357.7142857142858" cy="2629.5" r="3.6" fill="#6b7c93"/>
+<rect x="1003.2857142857142" y="2650.5" width="470" height="103" rx="7" fill="#ecfdf3" stroke="#86efac" stroke-width="1.2"/>
+<rect x="1004.2857142857142" y="2651.5" width="5" height="101" rx="2.5" fill="#16a34a"/>
+<text x="1020.2857142857142" y="2675" font-size="14.3" fill="#334155">The read thread does not exist yet, but the device is already</text>
+<text x="1020.2857142857142" y="2696.5" font-size="14.3" fill="#334155">pushing at full speed — the ring receives in the background</text>
+<text x="1020.2857142857142" y="2718" font-size="14.3" fill="#334155">and holds up to 8 MiB (about 20 ms) while it waits for the</text>
+<text x="1020.2857142857142" y="2739.5" font-size="14.3" fill="#334155">read thread.</text>
+<rect x="0" y="2783.5" width="1760" height="38" fill="#eef2f7"/>
+<rect x="0" y="2783.5" width="6" height="38" fill="#475569"/>
+<text x="20" y="2809" font-size="17" font-weight="700" fill="#0f172a">Stage 4 &quot;Arm the software trigger → start the read thread → return to the sampling thread&quot;</text>
+<path d="M 641.1428571428571 2843.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,2887.5 653.1428571428571,2881.3 653.1428571428571,2893.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2845.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2859" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">23</text>
+<text x="749.1428571428571" y="2859.5" font-size="15.5" fill="#1e293b">with filter_output on, sr_logic_filter_reset(): a new capture learns from its own first sample (filter state is</text>
+<text x="749.1428571428571" y="2880.5" font-size="15.5" fill="#1e293b">not carried over between captures)</text>
+<path d="M 641.1428571428571 2911.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,2955.5 653.1428571428571,2949.3 653.1428571428571,2961.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2913.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2927" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">24</text>
+<text x="749.1428571428571" y="2927.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_new(pre = capture_ratio% × limit_samples); set_deferred_send(TRUE); if filter_active &amp;&amp;</text>
+<text x="749.1428571428571" y="2948.5" font-size="15.5" fill="#1e293b">!filter_output → set_filter(stl)</text>
+<path d="M 641.1428571428571 2979.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="641.1428571428571,3023.5 653.1428571428571,3017.3 653.1428571428571,3029.7" fill="#27364a"/>
+<rect x="715.1428571428571" y="2981.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="728.1428571428571" y="2995" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">25</text>
+<text x="749.1428571428571" y="2995.5" font-size="15.5" fill="#1e293b">send_data_proc = la_send_data_proc; stop_sent = FALSE; clear_buf_upload(pipe 2) drops what was buffered</text>
+<text x="749.1428571428571" y="3016.5" font-size="15.5" fill="#1e293b">before the start; acq_aborted = FALSE</text>
+<rect x="381.901428571429" y="3037.5" width="757.3399999999991" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="383.901428571429" y="3043.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="396.901428571429" y="3057" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">26</text>
+<text x="417.901428571429" y="3057.5" font-size="15.5" fill="#1e293b">g_thread_new(&quot;ch32h417-read&quot;, data_read_thread)   →   the read thread enters its main loop</text>
+<text x="417.901428571429" y="3078.5" font-size="15.5" fill="#1e293b">(Figure 2)</text>
+<line x1="641.1428571428571" y1="3095.5" x2="868" y2="3095.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="880,3095.5 868,3089.3 868,3101.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="3095.5" r="3.6" fill="#27364a"/>
+<path d="M 880 3120.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="880,3164.5 892,3158.3 892,3170.7" fill="#27364a"/>
+<rect x="954" y="3122.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="967" y="3136" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">27</text>
+<text x="988" y="3136.5" font-size="15.5" fill="#1e293b">unitsize = 1 | 2; buffer = g_try_malloc(1 MiB); read_thread_timer_begin() (Windows:</text>
+<text x="988" y="3157.5" font-size="15.5" fill="#1e293b">timeBeginPeriod(1 ms), so that g_usleep(1000) really is 1 ms)</text>
+<rect x="805.5971428571429" y="3178.5" width="626.5199999999999" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="807.5971428571429" y="3184.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="820.5971428571429" y="3198" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">28</text>
+<text x="841.5971428571429" y="3198.5" font-size="15.5" fill="#1e293b">std_session_send_df_header(sdi)   →   SR_DF_HEADER (the stream starts)</text>
+<line x1="641.1428571428571" y1="3215.5" x2="1584.5714285714287" y2="3215.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1596.5714285714287,3215.5 1584.5714285714287,3209.3 1584.5714285714287,3221.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="3215.5" r="3.6" fill="#27364a"/>
+<rect x="125.99428571428626" y="3230.5" width="791.4399999999988" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="127.99428571428626" y="3236.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="140.99428571428626" y="3250" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">29</text>
+<text x="161.99428571428626" y="3250.5" font-size="15.5" fill="#1e293b">acq_started = TRUE; sr_session_source_add(fd=-1, 5 ms, acquisition_check_cb)   →   acq_aborted</text>
+<text x="161.99428571428626" y="3271.5" font-size="15.5" fill="#1e293b">is checked every 5 ms</text>
+<line x1="641.1428571428571" y1="3288.5" x2="414.2857142857143" y2="3288.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,3288.5 414.2857142857143,3282.3 414.2857142857143,3294.7" fill="#27364a"/>
+<circle cx="641.1428571428571" cy="3288.5" r="3.6" fill="#27364a"/>
+<rect x="443.58928571428567" y="3303.5" width="156.25000000000006" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="445.58928571428567" y="3309.5" width="26" height="18" rx="5" fill="#2f9e44"/>
+<text x="458.58928571428567" y="3323" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">30</text>
+<text x="479.58928571428567" y="3323.5" font-size="15.5" fill="#5b6b82">returns SR_OK</text>
+<line x1="641.1428571428571" y1="3340.5" x2="414.2857142857143" y2="3340.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="402.2857142857143,3340.5 414.2857142857143,3334.3 414.2857142857143,3346.7" fill="#6b7c93"/>
+<circle cx="641.1428571428571" cy="3340.5" r="3.6" fill="#6b7c93"/>
+<path d="M 402.2857142857143 3365.5 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="402.2857142857143,3395.5 414.2857142857143,3389.3 414.2857142857143,3401.7" fill="#27364a"/>
+<rect x="476.2857142857143" y="3367.5" width="26" height="18" rx="5" fill="#0b7285"/>
+<text x="489.2857142857143" y="3381" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">31</text>
+<text x="510.2857142857143" y="3381.5" font-size="15.5" fill="#1e293b">set_capture_state(Running | AwaitingTrigger); device_-&gt;run() → sr_session_run() blocks in the GLib main loop</text>
+<rect x="167.28571428571428" y="3413.5" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="168.28571428571428" y="3414.5" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="184.28571428571428" y="3438" font-size="14.3" fill="#334155">From here on the sampling thread does two things only: run</text>
+<text x="184.28571428571428" y="3459.5" font-size="14.3" fill="#334155">the GLib main loop, and run acquisition_check_cb() every 5</text>
+<text x="184.28571428571428" y="3481" font-size="14.3" fill="#334155">ms, which calls sr_dev_acquisition_stop() once acq_aborted</text>
+<text x="184.28571428571428" y="3502.5" font-size="14.3" fill="#334155">is set. All data movement is in the read thread.</text><text x="1722" y="3561" font-size="12" fill="#94a3b8" text-anchor="end">Sources: libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.md</text></svg>

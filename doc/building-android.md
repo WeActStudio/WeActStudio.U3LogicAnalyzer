@@ -48,7 +48,7 @@ The versions below are the combination verified on the build machine:
 | Android NDK | 26.3.11579264 (r26d) | `$SDK/ndk/26.3.11579264` |
 | build-tools | 34.0.0 and 36.0.0 | `$SDK/build-tools` |
 | platforms | android-34 and android-36 | `$SDK/platforms` |
-| Qt for Android | 6.11.1, arm64-v8a | `$ANDROID_ROOT/qt/6.11.1/android_arm64_v8a` |
+| Qt for Android | 6.12.1, arm64-v8a | `$ANDROID_ROOT/qt/6.12.1/android_arm64_v8a` |
 | meson | 1.12.1 | PATH |
 | ninja | 1.13.2 | PATH |
 | CMake | 4.x | PATH |
@@ -63,16 +63,20 @@ sdkmanager --sdk_root=$SDK "platform-tools" "platforms;android-34" "platforms;an
            "build-tools;34.0.0" "build-tools;36.0.0" "ndk;26.3.11579264"
 ```
 
-Qt for Android 6.11.1 is not in the primary repository; it is under
-`all_os/android/qt6_6111/qt6_6111_arm64_v8a/` and needs `qtbase`, `qttools`, `qtsvg` and
-`qttranslations` unpacked into the same directory.
+Qt for Android 6.12.1 is installed under `$ANDROID_ROOT/qt/6.12.1/android_arm64_v8a` from the
+`qtbase`, `qttools`, `qtsvg` and `qttranslations` packages of the official release, unpacked into
+the same directory. `androiddeployqt` comes from the desktop static Qt 6.12.1 build (see
+[Building](building.md#static-qt-for-windows)); the default `QT_HOST_PATH` points at
+`/d/msys64/mingw64/qt6-static-6.12.1`, and the host Qt has to be the same version as the Android
+one.
 
 The scripts take their toolchain locations from the environment and fall back to the layout of
 the machine the Android build was set up on. In `build-apk.sh` these are `ANDROID_ROOT` (the
 directory holding `sdk/`, `qt/`, `src/` and `deps/`), `ANDROID_BUILD_ROOT` (the drive the build
 directories `la_android` and `la_android_x86` are made on, or `ANDROID_BUILD_DIR` for the
 directory itself), `ANDROID_JAVA_HOME` (exported as `JAVA_HOME`), `GRADLE_USER_HOME`,
-`GRADLE_TMPDIR`, `QT_HOST_PATH` (the desktop Qt 6 that supplies `androiddeployqt`) and
+`GRADLE_TMPDIR`, `QT_VERSION` (6.12.1 by default), `QT_HOST_PATH` (the desktop Qt that supplies
+`androiddeployqt`, `/d/msys64/mingw64/qt6-static-6.12.1` by default) and
 `ANDROID_SDK_ROOT` / `ANDROID_NDK_ROOT`; `build-deps.sh` and `rebuild-python.sh` use the same
 `ANDROID_ROOT`, `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` and `ANDROID_DEPS`. Set the ones the machine
 differs in before running the scripts; the defaults are documented at the top of each script.
@@ -166,9 +170,13 @@ The script uses `$ANDROID_BUILD_ROOT/la_android` as its build directory for arm6
 4. **Build the IR engine.** `script/android/build-irmp.sh` produces `libirmp.so`; the `ir_irmp`
    decoder loads it through ctypes by name, so it has to sit beside the other libraries.
 5. **Check 16 KB alignment** of every `.so`.
-6. **Add Java sources and resources.** `pulseview/android/src/` and
-   `pulseview/android/res/xml/{device_filter,qtprovider_paths}.xml` are copied into the generated
-   project. `device_filter.xml` contains the WCH entries (`6790:21815`, `6790:57352`) and the
+6. **Add Java sources and resources.** `androiddeployqt` copies the package source directory
+   (`QT_ANDROID_PACKAGE_SOURCE_DIR`, that is `pulseview/android`: the manifest, `res/` with its
+   layouts, colours, themes, icons and strings) into the generated project; the script copies
+   `pulseview/android/src/` and `res/xml/device_filter.xml` on top of it. `qtprovider_paths.xml`
+   is copied only for Qt versions before 6.12: Qt 6.12 ships `@xml/qtprovider_paths` itself (in
+   `res/xml` and `res/xml-v30`), and a second copy fails the resource merge with "Duplicate
+   resources". `device_filter.xml` contains the WCH entries (`6790:21815`, `6790:57352`) and the
    other supported devices, and is tracked by Git; it is read by `PulseViewActivity` to build the
    `UsbManager` filter.
 7. **Add documents and translations.** Both usage-guide PDFs go to `assets/doc/`; Qt's
@@ -186,8 +194,9 @@ The script uses `$ANDROID_BUILD_ROOT/la_android` as its build directory for arm6
    changes is regenerated on every run, so the fixes cannot live in Qt's templates:
    - `build.gradle`: repositories replaced with Aliyun mirrors; `useLegacyPackaging = false`
      (Android 16 rejects a compressed legacy payload as not 16 KB aligned); `resConfig "en"`
-     replaced with `resourceConfigurations += ['en', 'zh']`, otherwise the Chinese application
-     name is dropped.
+     replaced with `resourceConfigurations += ['en', 'zh']` (templates up to Qt 6.11, which
+     otherwise drop the Chinese application name; the Qt 6.12 template sets no locale
+     restriction, so there only the check that the line is absent applies).
    - `gradle.properties`: `androidCompileSdkVersion=android-36` and
      `androidPackageName=com.weactstudio.u3logicanalyzer`.
    - `AndroidManifest.xml`: the `package` attribute is removed (AGP 9 takes it from `namespace`
@@ -219,8 +228,11 @@ pulseview/android/
 ├── assetreader.{cpp,hpp}          sigrok resource reader backed by the APK assets
 ├── loghandler.{cpp,hpp}           routes libsigrok/libsigrokdecode logs to logcat
 ├── res/
+│   ├── layout/splash_view.xml     cover shown while Qt starts
 │   ├── mipmap-*/ic_launcher.png   launcher icon (transparent PNG, no adaptive icon)
-│   ├── values/strings-pv.xml      application name
+│   ├── values{,-night}/colors.xml splash colours for the light and dark schemes
+│   ├── values{-de,-es,-ru,-zh}/strings-pv.xml   application name, splash texts
+│   ├── values{,-v29,-v31}/themes.xml   PvTheme, the theme the activity starts in
 │   └── xml/{device_filter,qtprovider_paths}.xml
 ├── src/com/weactstudio/u3logicanalyzer/
 │   ├── PulseViewActivity.java     activity, edge-to-edge, USB permission prompt
@@ -256,6 +268,7 @@ incorrectly. The changes are:
 | Ministro meta-data (3) | present | removed | Qt 5 on-demand loading; Qt 6 packs all libraries into the package |
 | `bundled_libs_resource_id` | present | removed | pointed at a nonexistent array resource |
 | `android:pageSizeCompat` | absent | `enabled` | allows the remaining 4 KB libraries to load on 16 KB page devices |
+| activity `android:theme` | absent | `@style/PvTheme` | the window background and the system splash screen take the colour of the start-up cover instead of the platform default |
 
 `pulseview/CMakeLists.txt` sets `QT_ANDROID_PACKAGE_SOURCE_DIR` to `pulseview/android`. Without
 it androiddeployqt builds from Qt's own template manifest, starts `QtActivity` and never runs the

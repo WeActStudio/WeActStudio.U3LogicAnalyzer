@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="2099" viewBox="0 0 1680 2099" font-family="Microsoft YaHei, Segoe UI, Noto Sans SC, sans-serif"><rect width="1680" height="2099" fill="#ffffff"/><text x="34" y="50" font-size="27" font-weight="700" fill="#0f172a">Figure 3 · Software trigger: the hit, and the pre-trigger window flushed in slices</text><text x="34" y="79" font-size="14.5" fill="#64748b">U3LogicAnalyzer / libsigrok · soft_trigger_logic_check() and the else branch of data_read_thread() · the read thread holds devc-&gt;mutex · the firmware has no hardware trigger: the hit is decided on the host</text><rect x="1526.04" y="28" width="115.96000000000001" height="26" rx="13" fill="#0f172a"/><text x="1584.02" y="45.5" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">Detailed · 3/5</text><rect x="54" y="102" width="298.4" height="64" rx="11" fill="#e8590c"/><text x="203.2" y="130" font-size="16.6" font-weight="700" fill="#ffffff" text-anchor="middle">Driver read thread ch32h417-read</text><text x="203.2" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">data_read_thread() · 1 MiB read buffer</text><rect x="372.3999999999999" y="102" width="298.4" height="64" rx="11" fill="#d6336c"/><text x="521.5999999999999" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Software trigger logic stl</text><text x="521.5999999999999" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">soft_trigger_logic · ring pre-trigger buffer</text><rect x="690.8" y="102" width="298.4" height="64" rx="11" fill="#862e9c"/><text x="840" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">USB transport</text><text x="840" y="151" font-size="11.4" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">libusb async ring 32×256 KiB / CH375 kernel buffer</text><rect x="1009.1999999999998" y="102" width="298.4" height="64" rx="11" fill="#475569"/><text x="1158.3999999999999" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">CH32H417 firmware</text><text x="1158.3999999999999" y="151" font-size="11.5" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">EP 0x01/0x81 commands · EP 0x82 sample stream</text><rect x="1327.6" y="102" width="298.4" height="64" rx="11" fill="#1971c2"/><text x="1476.8" y="130" font-size="17.5" font-weight="700" fill="#ffffff" text-anchor="middle">Session → PulseView</text><text x="1476.8" y="151" font-size="12.0" fill="#ffffff" fill-opacity="0.9" text-anchor="middle">sr_session_send() → data_feed_in()</text><line x1="203.2" y1="166" x2="203.2" y2="2065" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="521.5999999999999" y1="166" x2="521.5999999999999" y2="2065" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="840" y1="166" x2="840" y2="2065" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1158.3999999999999" y1="166" x2="1158.3999999999999" y2="2065" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><line x1="1476.8" y1="166" x2="1476.8" y2="2065" stroke="#9aa8b8" stroke-width="1.5" stroke-dasharray="5 5"/><rect x="52.86000000000007" y="198" width="619.0799999999998" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="54.86000000000007" y="204" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="67.86000000000007" y="217.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="88.86000000000007" y="218" font-size="15.5" fill="#1e293b">soft_trigger_logic_check(stl, work + processed_samples × unitsize, len − …,</text>
+<text x="88.86000000000007" y="239" font-size="15.5" fill="#1e293b">&amp;pre_trigger_samples)</text>
+<line x1="203.2" y1="256" x2="509.5999999999999" y2="256" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,256 509.5999999999999,249.8 509.5999999999999,262.2" fill="#27364a"/>
+<circle cx="203.2" cy="256" r="3.6" fill="#27364a"/>
+<path d="M 521.5999999999999 281 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,325 533.5999999999999,318.8 533.5999999999999,331.2" fill="#27364a"/>
+<rect x="595.5999999999999" y="283" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="608.5999999999999" y="296.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="629.5999999999999" y="297" font-size="15.5" fill="#1e293b">samples_until_armed &gt; 0? then only fill the pre-trigger ring (pre_trigger_append), and update the edge</text>
+<text x="629.5999999999999" y="318" font-size="15.5" fill="#1e293b">reference prev_sample with the last sample taken in</text>
+<rect x="286.5999999999999" y="345" width="470" height="103" rx="7" fill="#eef6ff" stroke="#93c5fd" stroke-width="1.2"/>
+<rect x="287.5999999999999" y="346" width="5" height="101" rx="2.5" fill="#3b82f6"/>
+<text x="303.5999999999999" y="369.5" font-size="14.3" fill="#334155">arm_when_full = FALSE at construction → matching is allowed</text>
+<text x="303.5999999999999" y="391" font-size="14.3" fill="#334155">from the first sample on; a hit before the pre-trigger window</text>
+<text x="303.5999999999999" y="412.5" font-size="14.3" fill="#334155">is full counts as well, and the window is taken from the data</text>
+<text x="303.5999999999999" y="434" font-size="14.3" fill="#334155">actually received.</text>
+<path d="M 521.5999999999999 468 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="521.5999999999999,512 533.5999999999999,505.8 533.5999999999999,518.2" fill="#27364a"/>
+<rect x="595.5999999999999" y="470" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="608.5999999999999" y="483.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="629.5999999999999" y="484" font-size="15.5" fill="#1e293b">match scan: AVX2 → SSE2 → scalar (dispatched at run time); each sample goes through a few bitmask tests</text>
+<text x="629.5999999999999" y="505" font-size="15.5" fill="#1e293b">(equal / edge / rising / falling) plus the multi-stage trigger state machine → offset of the first hit</text>
+<rect x="286.5999999999999" y="532" width="470" height="167.5" rx="7" fill="#fff8e1" stroke="#e9b949" stroke-width="1.2"/>
+<rect x="287.5999999999999" y="533" width="5" height="165.5" rx="2.5" fill="#d99a1e"/>
+<text x="303.5999999999999" y="556.5" font-size="14.3" fill="#334155">Glitch filter (outside filter_output mode): the buffer first</text>
+<text x="303.5999999999999" y="578" font-size="14.3" fill="#334155">goes through sr_logic_filter_transform inside the trigger</text>
+<text x="303.5999999999999" y="599.5" font-size="14.3" fill="#334155">logic, matching runs on the filtered samples, and the output</text>
+<text x="303.5999999999999" y="621" font-size="14.3" fill="#334155">index is shifted back by lag into the raw stream.</text>
+<text x="303.5999999999999" y="642.5" font-size="14.3" fill="#334155">A multi-stage trigger cannot rewind the filter state → the</text>
+<text x="303.5999999999999" y="664" font-size="14.3" fill="#334155">trigger falls back to judging the raw signal (one warning in</text>
+<text x="303.5999999999999" y="685.5" font-size="14.3" fill="#334155">the log); the session data is still filtered as configured.</text>
+<rect x="24" y="723.5" width="1632" height="1315.5" rx="9" fill="#fffaf0" fill-opacity="0.6" stroke="#c2740c" stroke-width="1.6"/>
+<rect x="24" y="723.5" width="48.400000000000006" height="24" rx="4" fill="#c2740c"/><text x="48.2" y="740" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">ALT</text>
+<text x="84.4" y="741" font-size="13.8" font-weight="600" fill="#c2740c">[offset == −1: no hit in this block]</text>
+<rect x="301.015" y="753.5" width="122.77000000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="303.015" y="759.5" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="316.015" y="773" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="337.015" y="773.5" font-size="15.5" fill="#5b6b82">returns −1</text>
+<line x1="521.5999999999999" y1="790.5" x2="215.2" y2="790.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="203.2,790.5 215.2,784.3 215.2,796.7" fill="#6b7c93"/>
+<circle cx="521.5999999999999" cy="790.5" r="3.6" fill="#6b7c93"/>
+<path d="M 203.2 815.5 h 58 v 44 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,859.5 215.2,853.3 215.2,865.7" fill="#27364a"/>
+<rect x="277.2" y="817.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="831" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="311.2" y="831.5" font-size="15.5" fill="#1e293b">this block is not sent to the session; the pre-trigger window has taken it in → unlock → check the sample limit →</text>
+<text x="311.2" y="852.5" font-size="15.5" fill="#1e293b">read the next block</text>
+<line x1="24" y1="885.5" x2="1656" y2="885.5" stroke="#c2740c" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.8"/>
+<text x="46" y="907.5" font-size="13.8" font-weight="600" fill="#c2740c">[offset ≥ 0: hit]</text>
+<rect x="15.815000000000339" y="911.5" width="693.1699999999993" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="17.81500000000034" y="917.5" width="26" height="18" rx="5" fill="#d6336c"/>
+<text x="30.81500000000034" y="931" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="51.81500000000034" y="931.5" font-size="15.5" fill="#5b6b82">returns offset; the pre-trigger window holds pre_trigger_fill bytes waiting to go out</text>
+<line x1="521.5999999999999" y1="948.5" x2="215.2" y2="948.5" stroke="#6b7c93" stroke-width="1.9" stroke-dasharray="7 5"/>
+<polygon points="203.2,948.5 215.2,942.3 215.2,954.7" fill="#6b7c93"/>
+<circle cx="521.5999999999999" cy="948.5" r="3.6" fill="#6b7c93"/>
+<rect x="24" y="977.5" width="1632" height="410.5" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="977.5" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="994" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="995" font-size="13.8" font-weight="600" fill="#7c3aed">while (soft_trigger_logic_pre_trigger_pending(stl) &gt; 0)   — the pre-trigger window is flushed in 8 MiB slices</text>
+<rect x="461.7950000000004" y="1007.5" width="756.4099999999992" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="463.7950000000004" y="1013.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="476.7950000000004" y="1027" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="497.7950000000004" y="1027.5" font-size="15.5" fill="#1e293b">soft_trigger_logic_send_pre_trigger(stl, 8 MiB) → SR_DF_LOGIC slices (≤ 8 MiB each, cut on</text>
+<text x="497.7950000000004" y="1048.5" font-size="15.5" fill="#1e293b">whole samples)</text>
+<line x1="203.2" y1="1065.5" x2="1464.8" y2="1065.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1065.5 1464.8,1059.3 1464.8,1071.7" fill="#27364a"/>
+<circle cx="203.2" cy="1065.5" r="3.6" fill="#27364a"/>
+<rect x="129.6000000000006" y="1080.5" width="783.9999999999989" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="131.6000000000006" y="1086.5" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="144.6000000000006" y="1100" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+<text x="165.6000000000006" y="1100.5" font-size="15.5" fill="#1e293b">drain_device_into_queue(): whenever query shows data → read_endpoint → (optional filter) → push</text>
+<text x="165.6000000000006" y="1121.5" font-size="15.5" fill="#1e293b">into the deferred queue (not sent to the session)</text>
+<line x1="203.2" y1="1138.5" x2="828" y2="1138.5" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="840,1138.5 828,1132.3 828,1144.7" fill="#27364a"/>
+<circle cx="203.2" cy="1138.5" r="3.6" fill="#27364a"/>
+<rect x="639.1999999999999" y="1159.5" width="720" height="210.5" rx="7" fill="#fff0f0" stroke="#fca5a5" stroke-width="1.2"/>
+<rect x="640.1999999999999" y="1160.5" width="5" height="208.5" rx="2.5" fill="#dc2626"/>
+<text x="656.1999999999999" y="1184" font-size="14.3" fill="#334155">The device keeps streaming at full speed during the flush: handing the whole window over in one go</text>
+<text x="656.1999999999999" y="1205.5" font-size="14.3" fill="#334155">blocked for 0.7 s and more in practice, while the device buffer is 16 blocks of 16 KiB = 256 KiB (≈</text>
+<text x="656.1999999999999" y="1227" font-size="14.3" fill="#334155">1.3 ms at 200 MB/s, ≈0.66 ms at 400 MB/s) — full at once; the firmware stops sampling without a</text>
+<text x="656.1999999999999" y="1248.5" font-size="14.3" fill="#334155">word and resets its pointers → the second half is lost.</text>
+<text x="656.1999999999999" y="1270" font-size="14.3" fill="#334155">Firmware: two UHSIF lines, 8 blocks × 16 KiB each (DEF_BUFF_SIZE = 16384;</text>
+<text x="656.1999999999999" y="1291.5" font-size="14.3" fill="#334155">USBSS_EP2_Tx_Th0_Buf / Th1_Buf are 128 KiB each); usb_endp2uhsif_total ≥ 16 enters</text>
+<text x="656.1999999999999" y="1313" font-size="14.3" fill="#334155">LOGIC_ADC_RAMOVER_Process(): UHSIF off, pointers reset, no notification.</text>
+<text x="656.1999999999999" y="1334.5" font-size="14.3" fill="#334155">So after every 8 MiB slice the read thread goes back and reads the device into the deferred</text>
+<text x="656.1999999999999" y="1356" font-size="14.3" fill="#334155">queue: the device is never blocked and no data is lost.</text>
+<rect x="470.0100000000004" y="1400" width="739.9799999999992" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="472.0100000000004" y="1406" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="485.0100000000004" y="1419.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+<text x="506.0100000000004" y="1420" font-size="15.5" fill="#1e293b">std_session_send_df_trigger() → SR_DF_TRIGGER (the trigger marker goes out after the</text>
+<text x="506.0100000000004" y="1441" font-size="15.5" fill="#1e293b">pre-trigger window)</text>
+<line x1="203.2" y1="1458" x2="1464.8" y2="1458" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1458 1464.8,1451.8 1464.8,1464.2" fill="#27364a"/>
+<circle cx="203.2" cy="1458" r="3.6" fill="#27364a"/>
+<path d="M 203.2 1483 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,1513 215.2,1506.8 215.2,1519.2" fill="#27364a"/>
+<rect x="277.2" y="1485" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="1498.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+<text x="311.2" y="1499" font-size="15.5" fill="#1e293b">last_query_time = last_read_time = now (nothing was read during the flush; the silence clock starts again here)</text>
+<rect x="503.18000000000023" y="1525" width="673.6399999999995" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="505.18000000000023" y="1531" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="518.1800000000003" y="1544.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">11</text>
+<text x="539.1800000000003" y="1545" font-size="15.5" fill="#1e293b">SR_DF_FRAME_BEGIN; frame_open = TRUE; sent_samples += pre_trigger_samples</text>
+<line x1="203.2" y1="1562" x2="1464.8" y2="1562" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1562 1464.8,1555.8 1464.8,1568.2" fill="#27364a"/>
+<circle cx="203.2" cy="1562" r="3.6" fill="#27364a"/>
+<rect x="441.3350000000005" y="1577" width="797.329999999999" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="443.3350000000005" y="1583" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="456.3350000000005" y="1596.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+<text x="477.3350000000005" y="1597" font-size="15.5" fill="#1e293b">this block from trigger_offset on → SR_DF_LOGIC (clamped to limit_samples); sent_samples += n;</text>
+<text x="477.3350000000005" y="1618" font-size="15.5" fill="#1e293b">processed_samples += offset + n</text>
+<line x1="203.2" y1="1635" x2="1464.8" y2="1635" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1635 1464.8,1628.8 1464.8,1641.2" fill="#27364a"/>
+<circle cx="203.2" cy="1635" r="3.6" fill="#27364a"/>
+<rect x="24" y="1664" width="1632" height="227" rx="9" fill="#faf5ff" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.6"/>
+<rect x="24" y="1664" width="57.2" height="24" rx="4" fill="#7c3aed"/><text x="52.6" y="1680.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">LOOP</text>
+<text x="93.2" y="1681.5" font-size="13.8" font-weight="600" fill="#7c3aed">deferred queue not empty — hand out in order what was read during the flush</text>
+<rect x="469.3900000000006" y="1694" width="741.2199999999988" height="50" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="471.3900000000006" y="1700" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="484.3900000000006" y="1713.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">13</text>
+<text x="505.3900000000006" y="1714" font-size="15.5" fill="#1e293b">pop one block → SR_DF_LOGIC (clamped to limit_samples; once full, the rest of the queue is</text>
+<text x="505.3900000000006" y="1735" font-size="15.5" fill="#1e293b">dropped)</text>
+<line x1="203.2" y1="1752" x2="1464.8" y2="1752" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="1476.8,1752 1464.8,1745.8 1464.8,1758.2" fill="#27364a"/>
+<circle cx="203.2" cy="1752" r="3.6" fill="#27364a"/>
+<rect x="24" y="1781" width="1632" height="90" rx="9" fill="#f0fbfd" fill-opacity="0.6" stroke="#0e7490" stroke-width="1.6"/>
+<rect x="24" y="1781" width="48.400000000000006" height="24" rx="4" fill="#0e7490"/><text x="48.2" y="1797.5" font-size="12.2" font-weight="700" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">OPT</text>
+<text x="84.4" y="1798.5" font-size="13.8" font-weight="600" fill="#0e7490">[≥ 8 MiB sent since the last drain]</text>
+<rect x="296.06999999999994" y="1811" width="451.0600000000002" height="29" rx="5" fill="#ffffff" fill-opacity="0.96"/>
+<rect x="298.06999999999994" y="1817" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="311.06999999999994" y="1830.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">14</text>
+<text x="332.06999999999994" y="1831" font-size="15.5" fill="#1e293b">drain_device_into_queue() refills the deferred queue</text>
+<line x1="203.2" y1="1848" x2="828" y2="1848" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="840,1848 828,1841.8 828,1854.2" fill="#27364a"/>
+<circle cx="203.2" cy="1848" r="3.6" fill="#27364a"/>
+<path d="M 203.2 1913 h 58 v 30 h -58" fill="none" stroke="#27364a" stroke-width="2.1"/>
+<polygon points="203.2,1943 215.2,1936.8 215.2,1949.2" fill="#27364a"/>
+<rect x="277.2" y="1915" width="26" height="18" rx="5" fill="#e8590c"/>
+<text x="290.2" y="1928.5" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">15</text>
+<text x="311.2" y="1929" font-size="15.5" fill="#1e293b">trigger_fired = TRUE — later blocks take the &quot;already hit&quot; branch and go straight to la_send_data_proc()</text>
+<rect x="57" y="1961" width="1566" height="60" rx="7" fill="#ecfdf3" stroke="#86efac" stroke-width="1.2"/>
+<rect x="58" y="1962" width="5" height="58" rx="2.5" fill="#16a34a"/>
+<text x="74" y="1985.5" font-size="14.3" fill="#334155">The order on the stream is fixed: pre-trigger window (≤ pre-trigger depth) → SR_DF_TRIGGER → data after the trigger point; the data to the right of the trigger point is complete.</text>
+<text x="74" y="2007" font-size="14.3" fill="#334155">pre_trigger_samples = capture_ratio% × limit_samples. The pre-trigger is data the host kept from before the hit, not something the device buffered.</text><text x="1642" y="2085" font-size="12" fill="#94a3b8" text-anchor="end">Sources: libsigrok/src/hardware/wch-ch32h417-libusb/{protocol.c,api.c,libusb_wrapper.c} · libsigrok/src/{session.c,soft-trigger.c} · pulseview/pv/session.cpp · mainbar.cpp · doc/protocol.md</text></svg>

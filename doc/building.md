@@ -4,7 +4,7 @@
 
 The three libraries (libsigrok, libsigrokcxx, libsigrokdecode), the u3logicanalyzer-cli tool,
 the MCP server and the U3LogicAnalyzer application are all built by CMake through one script, in six
-steps. Using the application is covered in [Usage](usage.md).
+steps. Using the application is covered in [Usage](usage.md); the Android (arm64) target has its own notes in [Building for Android](building-android.md).
 
 ## Requirements
 
@@ -43,6 +43,22 @@ pacman -S --needed --noconfirm \
 > `qtN-static` drops out of the mingw64 repository while a Qt release is rebuilt, so the script
 > installs it on its own: missing that one package does not abort the rest of the setup, and a
 > note is printed instead.
+
+### Static Qt for Windows
+
+The `mingw-w64-x86_64-qt6-static` package in MSYS2 is still on Qt 6.11. The Windows build here
+uses Qt 6.12.1 instead: a static Qt built locally and installed into the MSYS2 prefix
+`/mingw64/qt6-static-6.12.1` (`D:\msys64\mingw64\qt6-static-6.12.1`). `build.sh` uses that prefix
+automatically when the directory exists, and `PV_QT_PREFIX` names another one:
+
+```bash
+PV_QT_PREFIX=/mingw64/qt6-static-6.12.1 ./build.sh --static --package
+```
+
+The build itself follows the [Linux static Qt](#static-qt-optional) description: `qtbase`
+configured with `-static -release`, then `qtsvg` through `qt-configure-module` into the same
+prefix. The Android package takes its `androiddeployqt` from the same build (`QT_HOST_PATH`, see
+[Building for Android](building-android.md)).
 
 ## Linux (Debian / Ubuntu)
 

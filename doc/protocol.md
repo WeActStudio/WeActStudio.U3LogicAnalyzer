@@ -1,5 +1,7 @@
 # CH32H417 Logic Analyzer USB Protocol
 
+[中文](protocol.zh_CN.md) · [Back to README](../README.md)
+
 This document describes the USB interface of the WeAct Studio CH32H417 logic analyzer (USB 3.0, 16 channels at 200 MHz, with two analog inputs on the models that have them): endpoints and packet formats, the command set, the sample-data layout, how sample rates are encoded, and what threshold and trigger mean for this device. The intent is that a third party can implement a host from this document alone, without reading the driver in this repository.
 
 It describes interface facts only. The code and firmware in this repository are GPL-3.0; a host written from this document copies no code and is not affected by that licence.
@@ -181,7 +183,7 @@ A host must round the received byte count down to a whole number of samples and 
 Stopping and failures:
 
 - After `0xA3` the device stops uploading, and the firmware resets the buffer of the parallel capture interface.
-- The device buffers 16 blocks. If the host stops draining and those blocks fill, the device stops the acquisition and rewinds its pointers on its own, without sending any notification; a host can only infer it from data no longer arriving.
+- The device buffers 16 blocks of 16 KiB each, 256 KiB in total (eight blocks on each of the two UHSIF lines). At 200 MHz x 8 channels (200 MB/s) they fill in about 1.3 ms; at 200 MHz x 16 channels (400 MB/s) in about 0.66 ms. If the host stops draining and those blocks fill, the device stops the acquisition and rewinds its pointers on its own, without sending any notification; a host can only infer it from data no longer arriving.
 - A timeout of about 500 ms without data is the recommended test: if nothing arrives and the capture is not due to end, the device has stopped.
 - Send the stop command once per acquisition. Repeated stop commands while the device is already idle lead to abnormal behaviour.
 
@@ -235,6 +237,8 @@ Indicator brightness is set by `0xAF` in percent, 0 to 100, clamped by the firmw
 9. After the frame is complete or the user aborts, send `0xA3` and drain the command endpoint for the next acquisition.
 
 Analog acquisition replaces steps 7 and 8 with `0xA6`, `0xA7` and `0xA8`, and reads `0x83`.
+
+This is the device side only. The host side, with its threads, buffers and the software trigger, is in [acquisition-sequence.md](acquisition-sequence.md).
 
 ## 10. Implementation notes
 

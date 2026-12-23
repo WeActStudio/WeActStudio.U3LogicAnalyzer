@@ -1,0 +1,37 @@
+[
+  {
+    "id": "d0",
+    "file": "00-open-config.svg",
+    "width": 1560,
+    "height": 1871,
+    "title": "图 0 · 采集之前：枚举 → 打开设备 → 配置项何时真正下发"
+  },
+  {
+    "id": "d1",
+    "file": "01-startup.svg",
+    "width": 1760,
+    "height": 3168,
+    "title": "图 1 · 启动采集：从点击「Start」到读线程就绪（acquisition_start 全流程）"
+  },
+  {
+    "id": "d2",
+    "file": "02-read-loop.svg",
+    "width": 1560,
+    "height": 2599,
+    "title": "图 2 · 读线程主循环：data_read_thread() 的一个轮询周期"
+  },
+  {
+    "id": "d3",
+    "file": "03-trigger.svg",
+    "width": 1680,
+    "height": 1891,
+    "title": "图 3 · 软触发命中与预触发窗口分片冲洗（固件没有硬件触发，判定全在主机）"
+  },
+  {
+    "id": "d4",
+    "file": "04-stop-paths.svg",
+    "width": 1760,
+    "height": 2615,
+    "title": "图 4 · 结束采集的四条路径：采满自动停 / 用户点 Stop / 500 ms 静默 / 内存不足"
+  }
+]
