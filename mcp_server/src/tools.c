@@ -1274,10 +1274,8 @@ static int do_capture(const json_value *args, char **output_file, strbuf *captur
 		argv[argc++] = "--triggers";
 		argv[argc++] = triggers;
 	}
-	if (wait_trigger) {
+	if (wait_trigger)
 		argv[argc++] = "--wait-trigger";
-		argv[argc++] = "1";
-	}
 	argv[argc++] = "--output-file";
 	argv[argc++] = *output_file;
 	argv[argc] = NULL;
