@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The theme the activity is started in.
+
+  It is the platform theme Qt would set for itself, with one change: the
+  window behind the page takes the colour of the splash cover. The system
+  paints that colour in its own starting window - and in the window itself
+  before the cover has been drawn - while the process is coming up, so the
+  moments outside the cover show the cover's colour instead of white.
+-->
+<resources>
+    <style name="PvTheme" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+</resources>

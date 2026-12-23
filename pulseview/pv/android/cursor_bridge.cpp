@@ -46,10 +46,11 @@
  * mouse grabs are then all the ordinary Qt machinery. Nothing of that is
  * reimplemented here.
  *
- * Coordinates: the pointer is drawn in physical pixels. Android's platform
- * windows report a pixel ratio of one and leave the whole scale to Qt, so
- * the window-system interface divides the point by Qt's own factor and the
- * widgets receive the same logical coordinates a finger produces.
+ * Coordinates: the pointer is passed in the coordinates of its own view,
+ * which is the page the windows are drawn on - they share its origin, and
+ * a finger's touches arrive in the same space. The window-system interface
+ * turns the point into logical coordinates with the factor of the screen,
+ * so the widgets receive what a finger at that place would give them.
  */
 
 #include <jni.h>

@@ -24,6 +24,7 @@
 #include <QString>
 
 class QDockWidget;
+class QElapsedTimer;
 class QEvent;
 class QMainWindow;
 class QMenu;
@@ -124,8 +125,13 @@ void haptic_tick();
  * Shows what a menu holds. A desktop drops the menu below the button it
  * belongs to, however long it is; a screen that is smaller than the menu
  * needs a list that scrolls, so the platform decides how it is shown.
+ *
+ * closed_at, when given, is started at the moment the list goes off the
+ * screen - the caller that has to tell the release of the tap that put the
+ * list away from a tap on the button needs to know.
  */
-void show_action_list(QWidget *anchor, QMenu *menu);
+void show_action_list(QWidget *anchor, QMenu *menu,
+	QElapsedTimer *closed_at = nullptr);
 
 /*
  * What the protocol decoders need before their interpreter can start: the

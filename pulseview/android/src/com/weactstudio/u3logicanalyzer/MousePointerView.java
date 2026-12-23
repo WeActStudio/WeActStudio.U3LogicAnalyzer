@@ -530,22 +530,22 @@ public class MousePointerView extends View
 		return Math.max(0.0f, getHeight() - 1.0f);
 	}
 
+	/*
+	 * The pointer is handed over in the coordinates of this view, the page
+	 * the windows are drawn on: it starts where they start, so a point here
+	 * is a point of the window system - the space a finger's touch has.
+	 * Screen coordinates would carry the place of the page on the display
+	 * instead: the band the system bars take, and the bar a camera cutout
+	 * letterboxes beside, which differ from phone to phone.
+	 */
 	private void deliver(int action)
 	{
-		final int[] location = new int[2];
-		getLocationOnScreen(location);
-
-		nativePointerEvent(location[0] + pointer_x,
-			location[1] + pointer_y, action);
+		nativePointerEvent(pointer_x, pointer_y, action);
 	}
 
 	private void deliver_wheel(int dx, int dy, boolean ctrl)
 	{
-		final int[] location = new int[2];
-		getLocationOnScreen(location);
-
-		nativeWheelEvent(location[0] + pointer_x,
-			location[1] + pointer_y, dx, dy, ctrl);
+		nativeWheelEvent(pointer_x, pointer_y, dx, dy, ctrl);
 	}
 
 	private void hover()

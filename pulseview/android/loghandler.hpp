@@ -32,6 +32,10 @@ private:
 
 public:
 	static void install_callbacks();
+#ifdef ENABLE_DECODE
+	/* libsigrokdecode only keeps a log callback once it is initialised. */
+	static void install_srd_callback();
+#endif
 };
 
 } // namespace pv

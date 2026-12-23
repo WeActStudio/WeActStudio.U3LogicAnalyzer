@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colours of the cover shown while Qt is starting: light theme. -->
+<resources>
+    <color name="splash_background">#FFF3F5F8</color>
+    <color name="splash_title">#FF0E1620</color>
+    <color name="splash_subtitle">#FF0F7EA8</color>
+    <color name="splash_brand">#FF5A6B7E</color>
+</resources>

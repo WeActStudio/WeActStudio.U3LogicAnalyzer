@@ -118,10 +118,14 @@ void AndroidLogHandler::install_callbacks()
 {
 	sr_log_callback_get(&prev_sr_log_cb, &prev_sr_log_cb_data);
 	sr_log_callback_set(sr_callback, nullptr);
+}
+
 #ifdef ENABLE_DECODE
+void AndroidLogHandler::install_srd_callback()
+{
 	srd_log_callback_get(&prev_srd_log_cb, &prev_srd_log_cb_data);
 	srd_log_callback_set(srd_callback, nullptr);
-#endif
 }
+#endif
 
 } // namespace pv

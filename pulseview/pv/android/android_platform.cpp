@@ -32,8 +32,10 @@
  */
 
 #include <algorithm>
+#include <memory>
 
 #include <android/log.h>
+#include <jni.h>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -56,6 +58,7 @@
 #include <QHeaderView>
 #include <QDialog>
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -67,6 +70,7 @@
 #include <QEvent>
 #include <QLabel>
 #include <QLayout>
+#include <QList>
 #include <QJniObject>
 #include <QMouseEvent>
 #include <QPainter>
@@ -93,11 +97,13 @@
 #include <QUuid>
 #include <QVBoxLayout>
 #include <QWidgetAction>
+#include <QWindow>
 
 #include "pv/android/android_metrics.hpp"
 #include "pv/android/androidusb.hpp"
 #include "pv/globalsettings.hpp"
 #include "pv/platform_hooks.hpp"
+#include "pv/session.hpp"
 #include "pv/toolbars/mainbar.hpp"
 #include "pv/views/trace/view.hpp"
 #include "pv/views/trace/viewwidget.hpp"
@@ -212,6 +218,27 @@ void open_auto_dialog(QWidget *window)
 				}
 			});
 		}
+
+		return;
+	}
+
+	else if (name == QLatin1String("table")) {
+		/*
+		 * The view of decoded results, opened the way the button in the
+		 * bar opens it, and a capture a moment later so that annotations
+		 * arrive in it while it is on show:
+		 *
+		 *   adb shell am start -n com.weactstudio.u3logicanalyzer/.PulseViewActivity \
+		 *       --es pv_dialog table
+		 */
+		QMetaObject::invokeMethod(bar, "on_actionNewView_triggered",
+			Qt::DirectConnection,
+			Q_ARG(QAction *, static_cast<QAction *>(nullptr)));
+
+		QTimer::singleShot(1500, window, [window]() {
+			QMetaObject::invokeMethod(window, "on_run_stop_clicked",
+				Qt::QueuedConnection);
+		});
 
 		return;
 	}
@@ -393,11 +420,23 @@ public:
 	bool eventFilter(QObject *object, QEvent *event) override
 	{
 		switch (event->type()) {
+		case QEvent::TouchBegin:
+			/*
+			 * A finger coming down starts a gesture of its own. What an
+			 * earlier press left standing - a page still held because the
+			 * release it waited for went to the pop-up that press opened -
+			 * is not this gesture's to carry on: the hover a touch opens
+			 * with would be read as a drag away from the old press point
+			 * and throw the page.
+			 */
+			clear();
+			return false;
+
 		case QEvent::MouseButtonPress:
 			return begin(object, static_cast<QMouseEvent *>(event));
 
 		case QEvent::MouseMove:
-			return follow(static_cast<QMouseEvent *>(event));
+			return follow(object, static_cast<QMouseEvent *>(event));
 
 		case QEvent::MouseButtonRelease:
 			return finish(object);
@@ -450,7 +489,16 @@ private:
 		 */
 		QAbstractScrollArea *first = nullptr;
 
-		for (QWidget *parent = widget; parent; parent = parent->parentWidget()) {
+		/*
+		 * The walk ends at the window the finger is on. A list that dropped
+		 * out of a combo box is a window of its own that hangs off the combo
+		 * box it was opened from: its widgets' parent chain runs on into the
+		 * dialog the combo sits in. Followed past the list's window it finds
+		 * the dialog's scroll area behind it - and a drag on the list would
+		 * scroll the dialog.
+		 */
+		for (QWidget *parent = widget, *const window = widget->window(); parent;
+			parent = (parent == window) ? nullptr : parent->parentWidget()) {
 			auto *page = qobject_cast<QAbstractScrollArea *>(parent);
 			if (!page)
 				continue;
@@ -537,15 +585,34 @@ private:
 		if (synthizing_for(object))
 			return false;
 
+
 		/*
 		 * One press reaches this filter once for every widget it bubbles
 		 * through, innermost first. The first of them already found the
 		 * page and remembered it; the rest start over, find nothing - the
 		 * outermost widget a dialog has no page above it - and clear what
 		 * the first one found, which left the drag with nothing to move.
+		 *
+		 * What is remembered answers only for that gesture: the widget the
+		 * press went to and the widgets it bubbles through, which are its
+		 * parents. A press on any other widget is a new gesture and starts
+		 * over.
+		 *
+		 * It has to be so: a combo box opens its list from the press itself,
+		 * and while the list is up that press has not seen its release yet.
+		 * The press on the list - and the drag that follows it - would
+		 * otherwise be taken for the old gesture and move the page behind
+		 * the list, the dialog the combo box sits in, instead of the list.
 		 */
-		if (page_)
-			return false;
+		if (page_) {
+			auto *widget = qobject_cast<QWidget *>(object);
+			QWidget *const pressed = pressed_.data();
+
+			if (widget && pressed
+				&& (widget == pressed || widget->isAncestorOf(pressed))) {
+				return false;
+			}
+		}
 
 		clear();
 
@@ -556,6 +623,23 @@ private:
 		if (event->button() != Qt::LeftButton)
 			return false;
 
+		if (!start(widget, event->globalPosition().toPoint(),
+				event->source() == Qt::MouseEventSynthesizedByQt))
+			return false;
+
+		return deferred_;
+	}
+
+	/*
+	 * Sets a gesture up on the page \a widget belongs to: which page it
+	 * is, the control the finger came down on, where the finger is
+	 * (global \a global) and where the page's bar stands now. \a from_touch
+	 * says whether this is a finger the window has turned into a mouse.
+	 * The mouse the mouse mode's pointer produces is a mouse of its own
+	 * and stays where it was put; a finger lifts.
+	 */
+	bool start(QWidget *widget, const QPoint &global, bool from_touch)
+	{
 		QAbstractScrollArea *page = page_for(widget);
 		if (!page)
 			return false;
@@ -573,46 +657,82 @@ private:
 
 		page_ = page;
 		pressed_ = widget;
-		origin_ = event->globalPosition().toPoint();
+		origin_ = global;
 		from_x_ = page->horizontalScrollBar()->value();
 		from_y_ = page->verticalScrollBar()->value();
 		unit_ = units_per_pixel(page);
+		from_touch_ = from_touch;
 
-		/*
-		 * Whether this press is a finger the window has turned into a
-		 * mouse. The mouse the mouse mode's pointer produces is a mouse
-		 * of its own and stays where it was put; a finger lifts.
-		 */
-		from_touch_ = event->source() == Qt::MouseEventSynthesizedByQt;
-
-		/*
-		 * A bar of icons is swiped far more often than any one of its
-		 * buttons is pressed, and a drop-down opens on the press itself: a
-		 * swipe that starts on one would open its list on the way. The
-		 * press is held back here and handed over on release, once the
-		 * gesture is known to be a tap rather than a drag.
-		 */
 		/*
 		 * The press is held back for a page of icons, where a drop-down
 		 * would open on it, and for a list or a table, where it would mark
 		 * the row under the finger and leave it marked after the page has
-		 * been dragged away from it.
+		 * been dragged away from it. A page of text is held back as well:
+		 * the drag then does not select the line it started on, and the
+		 * tap the release hands over still places the cursor.
 		 */
 		deferred_ = page->property("pv_bar_page").toBool()
 			|| qobject_cast<QAbstractItemView *>(page) != nullptr
-			/* A page of text: a press held back keeps the drag from
-			 * selecting the line it started on, and the tap the release
-			 * hands over still places the cursor. */
 			|| qobject_cast<QPlainTextEdit *>(page) != nullptr
 			|| qobject_cast<QTextEdit *>(page) != nullptr;
 
-		return deferred_;
+		return true;
 	}
 
-	bool follow(QMouseEvent *event)
+	bool follow(QObject *object, QMouseEvent *event)
 	{
 		if (!page_)
 			return false;
+
+		/*
+		 * Only a move made with the left button held is a hand dragging the
+		 * page. The pointer of the mouse mode hovers with no button at all,
+		 * and the press that opened a pop-up - the list of a combo box, say -
+		 * never sees its release here: the page that press named would stay
+		 * held, and every hover after it would drag that page about. Such a
+		 * move ends the gesture instead: there is no drag for it to belong
+		 * to. A finger's moves arrive as mouse moves with the button held
+		 * (that is how Qt synthesises them), so they are all still followed.
+		 */
+		if (!(event->buttons() & Qt::LeftButton)) {
+			clear();
+			return false;
+		}
+
+		/*
+		 * The move may no longer be in the window the press was made in.
+		 * A pop-up opened by that press - the list of a combo box, say -
+		 * is a window of its own, and the finger, still on the glass,
+		 * carries on in it: the moves arrive at the list now. Taken as
+		 * the gesture of the press, they dragged the page the press
+		 * started on - the form the combo box sits in - about behind the
+		 * list.
+		 *
+		 * So the gesture is handed over to the window the finger is in
+		 * now: it starts again there, at the point the finger has got to.
+		 * What that window holds - the list - is what moves, and nothing
+		 * behind it. The hand-over is never a tap on what it is handed
+		 * to: the finger in the list is the one that opened it.
+		 */
+		auto *const receiver = qobject_cast<QWidget *>(object);
+		if (receiver && pressed_
+				&& receiver->window() != pressed_->window()) {
+			const QPoint at = event->globalPosition().toPoint();
+			QWidget *target = receiver;
+			QWidget *const under = QApplication::widgetAt(at);
+
+			if (under && under->window() == receiver->window())
+				target = under;
+
+			const bool from_touch = from_touch_;
+			clear();
+
+			if (!start(target, at, from_touch))
+				return false;
+
+			moved_ = true;
+			return deferred_;
+		}
 
 		const QPoint delta = event->globalPosition().toPoint() - origin_;
 
@@ -1309,6 +1429,15 @@ public:
 	bool eventFilter(QObject *object, QEvent *event) override
 	{
 		/*
+		 * When a pop-up last handled an event; see begin(). A running
+		 * clock and not a wall-clock time: the guard stands for "a
+		 * moment ago", and the system clock being set must neither
+		 * stretch it nor cut it short.
+		 */
+		if (QApplication::activePopupWidget())
+			menu_event_.start();
+
+		/*
 		 * The end of a gesture may arrive as a touch or as the mouse the
 		 * window makes of one, and either way it ends the wait. It may be
 		 * handed to the window rather than to the control, so it is
@@ -1412,6 +1541,18 @@ private:
 			popup && popup->isVisible())
 			return false;
 
+		/*
+		 * A press that comes right after a pop-up has closed is left over
+		 * from the touch that closed it: the release that picked the entry
+		 * is handed to the window under the finger again as a press of its
+		 * own, and no release follows it. That is not a finger resting on
+		 * the control - the hint it would bring down, the name of the
+		 * toolbar button whose list was just used, comes down on top of
+		 * what the entry opened and stays there.
+		 */
+		if (menu_event_.isValid() && menu_event_.elapsed() < 600)
+			return false;
+
 		const QString hint = hint_for(widget);
 		if (hint.isEmpty())
 			return false;
@@ -1509,6 +1650,8 @@ private:
 	QPoint press_;
 	QString hint_;
 	int token_ = 0;
+	/* Started when a pop-up last handled an event; see begin(). */
+	QElapsedTimer menu_event_;
 	const PanScrollFilter *pan_ = nullptr;
 };
 
@@ -1977,8 +2120,80 @@ void clear_pressed_controls(QWidget *window)
 	}
 }
 
+/*
+ * Lets the Android UI thread go on with what it is doing.
+ *
+ * The first frame of a new top-level window is drawn before this thread
+ * returns from the call that showed it: the expose is flushed on the spot,
+ * the paint makes the GL context current, and the context waits for the
+ * Android UI thread to hand it the surface the window is to be drawn on
+ * (QAndroidPlatformOpenGLWindow::eglSurface() creates the surface and then
+ * waits on a condition for the UI thread to report it ready).
+ *
+ * The UI thread can be waiting for this thread at that very moment. An
+ * accessibility query, or the input method reading an editor out, is handed
+ * over with a blocking queued call - Qt::BlockingQueuedConnection - and the
+ * UI thread sits in it until the Qt thread has run it. Neither thread can
+ * move: the Qt thread waits for the UI thread to create the surface, the UI
+ * thread waits for the Qt thread to answer. That is the deadlock Qt's
+ * Android plugin keeps the "deadlock protector" for, and it is fatal when it
+ * is met from the wrong side: QAndroidPlatformOpenGLWindow::eglSurface()
+ * finds the protector already taken by the UI thread and calls qFatal()
+ * (QTBUG-142460, QTBUG-141579, QTBUG-141782; HONOR Magic 5 Pro dies on
+ * every toolbar menu or dialog when an accessibility service is running).
+ *
+ * The call the UI thread is waiting for is a posted event of the MetaCall
+ * kind sitting in this thread's queue. Delivering those before the window
+ * is shown (its Show event, sent by QWidgetPrivate::show_helper() before
+ * show_sys()) and again when the first expose of the window is about to be
+ * handled, lets the UI thread finish the call and drop the protector, so
+ * that the protector is free and the UI thread is free to create the
+ * surface when the paint asks for it.
+ *
+ * This covers the calls that were already waiting; a call that arrives
+ * while the frame is being drawn is still a race. The accessibility side
+ * of it is taken out at the same time, in PulseViewActivity.onCreate().
+ */
+void let_ui_thread_go()
+{
+	/* Running posted calls can raise events that bring a window of their
+	 * own; a second pass from inside this one would run them again. */
+	static bool in_pass = false;
+
+	if (in_pass)
+		return;
+
+	in_pass = true;
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+	in_pass = false;
+}
+
 void prepare_dialog(QObject *receiver, QEvent *event)
 {
+	/*
+	 * A window that is about to come up gets a surface of its own, made by
+	 * the Android UI thread. Let that thread go first: whatever blocked
+	 * call of its is waiting for this thread is run here - see
+	 * let_ui_thread_go(). The Show event comes before the window is
+	 * shown; the expose comes when the paint is already on its way to the
+	 * GL context.
+	 */
+	if (event->type() == QEvent::Show) {
+		if (auto *widget = qobject_cast<QWidget *>(receiver);
+			widget && widget->isWindow()) {
+			if (QWindow *handle = widget->windowHandle())
+				handle->setProperty("pv_surface_pending", true);
+
+			let_ui_thread_go();
+		}
+	} else if (event->type() == QEvent::Expose) {
+		if (auto *handle = qobject_cast<QWindow *>(receiver);
+			handle && handle->property("pv_surface_pending").toBool()) {
+			handle->setProperty("pv_surface_pending", false);
+			let_ui_thread_go();
+		}
+	}
+
 	/* The theme moved, and the bars follow it. */
 	if (event->type() == QEvent::ApplicationPaletteChange) {
 		GlobalSettings settings;
@@ -2290,7 +2505,6 @@ void prepare_dialog(QObject *receiver, QEvent *event)
 		dialog->update();
 	});
 
-
 	/* From here on every change of size brings it back to the middle. */
 	dialog->setProperty("pv_center", true);
 	center_dialog(dialog);
@@ -2479,6 +2693,34 @@ void place_bars(QMainWindow *window)
  * the menu has to be dismissed twice - or the tap lands on the control
  * underneath while the pop-up is still open.
  */
+namespace {
+
+/* A pop-up is a window of its own that is not a plain window: a menu, a
+ * list dropped from a combo box, the bubble a settings panel hangs in. */
+bool is_popup_window(const QWidget *w)
+{
+	return w->isWindow()
+		&& (w->windowFlags() & Qt::WindowType_Mask) == Qt::Popup;
+}
+
+/*
+ * Whether one pop-up was opened from inside another.
+ *
+ * A list dropped from a combo box has the combo box as its parent, and the
+ * parent chain runs on from there into the panel the combo box sits in. The
+ * walk does not stop at the list's own window: that is the whole point.
+ */
+bool opened_from(const QWidget *window, const QWidget *outer)
+{
+	for (const QWidget *w = window->parentWidget(); w; w = w->parentWidget())
+		if (w == outer)
+			return true;
+
+	return false;
+}
+
+} // namespace
+
 bool consume_event(QObject *receiver, QEvent *event)
 {
 	/*
@@ -2526,21 +2768,128 @@ bool consume_event(QObject *receiver, QEvent *event)
 	if (!have_point)
 		return false;
 
-	QWidget *popup = QApplication::activePopupWidget();
-	if (!popup || !popup->isVisible())
+	/*
+	 * Which pop-up is the one on top is not what Qt says it is.
+	 *
+	 * QApplication::activePopupWidget() keeps naming the decoder panel's
+	 * bubble for as long as a list dropped from a combo box inside it is
+	 * open: the list never reaches the top of the pop-up stack on this
+	 * platform. A tap on the panel behind the list then counts as a tap
+	 * inside the pop-up and is let through untouched - the list stays up
+	 * over the control that was aimed at, and the control underneath takes
+	 * the tap - while a tap beyond the bubble puts the bubble away, list
+	 * and all.
+	 *
+	 * The pop-up windows are therefore looked at directly: every visible
+	 * top-level window of the pop-up kind, and of those the innermost - the
+	 * list hangs off the combo box inside the bubble, so it is the one on
+	 * top - is the one that a finger outside of it puts away.
+	 */
+	QWidget *top = nullptr;
+
+	for (QWidget *w : QApplication::topLevelWidgets()) {
+		if (!is_popup_window(w) || !w->isVisible())
+			continue;
+
+		if (!top || opened_from(w, top))
+			top = w;
+	}
+
+	if (!top)
 		return false;
 
 	/* A few pixels of slack: a menu's window carries a margin of its own,
 	 * and the edge of an entry is not the edge of the page. */
-	const QRect bounds = QRect(popup->mapToGlobal(QPoint(0, 0)),
-		popup->size()).adjusted(-4, -4, 4, 4);
+	const QRect bounds = QRect(top->mapToGlobal(QPoint(0, 0)),
+		top->size()).adjusted(-4, -4, 4, 4);
 
 	if (bounds.contains(at))
 		return false;
 
-	popup->close();
+	top->close();
 
 	return true;
+}
+
+/*
+ * The back key.
+ *
+ * Android hands a back press to the activity first, and the activity takes
+ * it before Qt sees it (PulseViewActivity.dispatchKeyEvent) and asks here,
+ * on the thread that owns the windows, what the press means.
+ *
+ * Qt's own answer to a back key that nobody wanted is to move the task to
+ * the back: the application is not closed then, it keeps running out of
+ * sight, and on the phones this was tried on the window that came back was
+ * a white page that never drew again. What a back press does here is what
+ * it does everywhere else instead: it puts away what is in front - a list
+ * dropped from a control, a menu, a bubble, a dialog - and with nothing in
+ * front it closes the window, which saves the session and ends the process.
+ */
+
+/* The pop-up on top: the innermost of the visible pop-up windows, the same
+ * one a finger outside of them puts away (see consume_event()). */
+QWidget *top_popup_window()
+{
+	QWidget *top = nullptr;
+
+	for (QWidget *w : QApplication::topLevelWidgets()) {
+		if (!is_popup_window(w) || !w->isVisible())
+			continue;
+
+		if (!top || opened_from(w, top))
+			top = w;
+	}
+
+	return top;
+}
+
+/* The dialog in front: the one that holds the window modal when there is
+ * one, the active window next, and any dialog that is up as the last
+ * resort. */
+QWidget *front_dialog()
+{
+	QWidget *active = QApplication::activeModalWidget();
+	if (!active)
+		active = QApplication::activeWindow();
+
+	if (active && active->isVisible() && qobject_cast<QDialog *>(active))
+		return active;
+
+	for (QWidget *w : QApplication::topLevelWidgets())
+		if (w->isVisible() && qobject_cast<QDialog *>(w))
+			return w;
+
+	return nullptr;
+}
+
+void back_pressed()
+{
+	if (QWidget *popup = top_popup_window()) {
+		qDebug() << "back: closing the pop-up" << popup;
+		popup->close();
+		return;
+	}
+
+	if (QWidget *dialog = front_dialog()) {
+		qDebug() << "back: closing the dialog" << dialog;
+		dialog->close();
+		return;
+	}
+
+	QWidget *window = g_page ? g_page->window() : nullptr;
+	qDebug() << "back: closing the window" << window;
+
+	if (window)
+		window->close();
+}
+
+/* Called on the activity's UI thread: the windows live on Qt's own thread,
+ * so the decision is taken there. */
+void back_requested()
+{
+	QMetaObject::invokeMethod(qApp, []() { back_pressed(); },
+		Qt::QueuedConnection);
 }
 
 /*
@@ -2823,12 +3172,111 @@ private:
 	bool grows_ = true;
 };
 
+/*
+ * How a capture answers to the application leaving the screen.
+ *
+ * The screen is held on while a capture runs: the display turning itself
+ * off after its idle time would otherwise put the whole application into
+ * the background in the middle of a capture somebody is only waiting for.
+ *
+ * And a capture that does end up in the background - the home button,
+ * another application, the screen turned off by the button - is stopped
+ * there. Nothing keeps a capture alive while the application is out of
+ * sight: the system is free to freeze or to kill the process, and a usb
+ * transfer frozen between the phone and the board is a capture that
+ * fails, or hangs, with no telling what came of it. Stopped while the
+ * application still has its thread, the data taken so far is kept and is
+ * on show again when the application is brought back, with the button
+ * saying start as after any capture that has finished.
+ */
+void watch_capture_state(QWidget *window)
+{
+	/*
+	 * Every page of the window has a bar of its own and a session of its
+	 * own, and pages come and go while the window stays: a page is taken
+	 * up when its bar appears and let go of on its own when the page
+	 * closes. What the handlers below need is only the pages that are
+	 * capturing now, and that is read off the list at the moment it is
+	 * asked: the list holds the sessions through QPointers, never bare
+	 * ones, because a page can be closed - its bar and its session
+	 * destroyed - while the window lives on.
+	 */
+	auto capturing_pages = std::make_shared<QList<QPointer<Session>>>();
+
+	auto *watch = new QTimer(window);
+	watch->setInterval(250);
+	QObject::connect(watch, &QTimer::timeout, window,
+		[window, capturing_pages]() {
+			const QList<pv::toolbars::MainBar *> bars =
+				window->findChildren<pv::toolbars::MainBar *>();
+
+			for (pv::toolbars::MainBar *bar : bars) {
+				if (bar->property("pv_capture_watched").toBool())
+					continue;
+
+				bar->setProperty("pv_capture_watched", true);
+				Session *const session = &bar->session();
+				capturing_pages->append(session);
+
+				/* The screen is held on while any page captures. */
+				QObject::connect(session, &Session::capture_state_changed,
+					window, [capturing_pages](int) {
+						bool any = false;
+						for (const QPointer<Session> &s : *capturing_pages) {
+							if (s && s->get_capture_state() != Session::Stopped)
+								any = true;
+						}
+
+						QJniObject::callStaticMethod<void>(
+							"com/weactstudio/u3logicanalyzer/PulseViewActivity",
+							"setCaptureRunning", "(Z)V",
+							jboolean(any));
+					});
+
+				/*
+				 * The session is this connection's context: it is
+				 * dropped together with the page, and the list only
+				 * keeps a QPointer to it, which goes null as well.
+				 */
+				QObject::connect(qGuiApp,
+					&QGuiApplication::applicationStateChanged, session,
+					[capturing_pages](Qt::ApplicationState state) {
+						if (state == Qt::ApplicationActive)
+							return;
+
+						for (const QPointer<Session> &s : *capturing_pages) {
+							if (!s ||
+									s->get_capture_state() == Session::Stopped)
+								continue;
+
+							qDebug() << "capture stopped: the application went to the background";
+							s->stop_capture();
+						}
+					});
+			}
+		});
+	watch->start();
+}
+
 void install_window_hooks(QMainWindow *window)
 {
 	if (!window)
 		return;
 
 	::pv_set_pointer_window(window);
+
+	/*
+	 * The window draws behind the system bars: they turn transparent and
+	 * the content flows underneath them into the area the insets leave.
+	 *
+	 * Qt does that by itself for a window that carries
+	 * Qt::ExpandedClientAreaHint: whenever it puts the window's system UI
+	 * in order (QAndroidPlatformWindow::updateSystemUiVisibility) it asks
+	 * for the expanded area - showExpanded() - instead of the plain one,
+	 * showNormal(). Without the hint the two of us take turns: the bars
+	 * turn transparent here, and Qt puts them back a moment later.
+	 */
+	window->setWindowFlag(Qt::ExpandedClientAreaHint, true);
 
 	/*
 	 * Every press in the application is watched: a page moves with the
@@ -2885,11 +3333,32 @@ void install_window_hooks(QMainWindow *window)
 
 	QTimer::singleShot(0, window, []() { ui_ready = true; });
 
+	/*
+	 * The activity lays its splash cover over the window while Qt is
+	 * starting. The first expose of the window is the moment to let it go:
+	 * the activity fades it out, so that the page comes up behind it instead
+	 * of flashing in its place.
+	 */
+	auto *splash_watch = new QTimer(window);
+	splash_watch->setInterval(40);
+	QObject::connect(splash_watch, &QTimer::timeout, window,
+		[splash_watch, window]() {
+			QWindow *handle = window->windowHandle();
+			if (handle && handle->isExposed()) {
+				splash_watch->stop();
+				QJniObject::callStaticMethod<void>(
+					"com/weactstudio/u3logicanalyzer/PulseViewActivity",
+					"hideSplash", "(I)V", jint(300));
+			}
+		});
+	splash_watch->start();
+
 	/* The window is up and laid out by now; a dialog asked for on the
 	 * command line is opened on top of it. */
 	QTimer::singleShot(2500, window, [window]() { open_auto_dialog(window); });
 
 	watch_usb_hotplug(window);
+	watch_capture_state(window);
 }
 
 bool panels_ready()
@@ -3010,7 +3479,23 @@ public:
 	bool eventFilter(QObject *, QEvent *event) override
 	{
 		switch (event->type()) {
+		/*
+		 * A press - and the press of a tap that came so soon after the
+		 * one before it that Qt counts it as a double click.
+		 *
+		 * Such a press is delivered as a double click only, never as a
+		 * press of its own; a button left to itself answers it with
+		 * mousePressEvent all the same, and a tool button whose menu is
+		 * its popup mode - these two are - opens its own menu from
+		 * there: the long menu, cut off at the bottom, that this filter
+		 * exists to replace. The tap that puts the list away is a press
+		 * on the list, and the tap that follows it is quick enough to be
+		 * that second click; so tapping the button again and again ended
+		 * with the long menu on screen. The double click is taken here
+		 * like the press it stands for.
+		 */
 		case QEvent::MouseButtonPress:
+		case QEvent::MouseButtonDblClick:
 			if (auto *button = qobject_cast<QAbstractButton *>(anchor_))
 				button->setDown(true);
 			return true;
@@ -3019,7 +3504,23 @@ public:
 			if (auto *button = qobject_cast<QAbstractButton *>(anchor_))
 				button->setDown(false);
 
-			show_action_list(anchor_, menu_);
+			/*
+			 * A list is put away by a press on the page beside it (or
+			 * on the button it came from), and the release of that
+			 * same finger follows a moment later, on the button. It
+			 * is not a tap on the button: were it taken for one, the
+			 * list would open again straight away and a tap on the
+			 * button could never put the list away.
+			 *
+			 * The clock is this button's own - started by its list
+			 * as it goes off the screen - and it is a running clock:
+			 * the other button's list closing, or the system clock
+			 * being set, must not swallow a tap here.
+			 */
+			if (closed_.isValid() && closed_.elapsed() < 600)
+				return true;
+
+			show_action_list(anchor_, menu_, &closed_);
 			return true;
 
 		default:
@@ -3030,6 +3531,8 @@ public:
 private:
 	QWidget *anchor_;
 	QMenu *menu_;
+	/* Started when the list of this button last went off the screen. */
+	QElapsedTimer closed_;
 };
 
 /*
@@ -3166,7 +3669,7 @@ private:
 	QPoint down_at_;
 };
 
-void show_action_list(QWidget *anchor, QMenu *menu)
+void show_action_list(QWidget *anchor, QMenu *menu, QElapsedTimer *closed_at)
 {
 	if (!anchor || !menu)
 		return;
@@ -3185,6 +3688,17 @@ void show_action_list(QWidget *anchor, QMenu *menu)
 	 * entries with.
 	 */
 	QMenu popup(anchor);
+
+	/*
+	 * The moment it goes away, whatever took it away: the press of a
+	 * finger on the page beside it, an entry picked, or the page itself
+	 * closing. A release that belongs to that press is told from it.
+	 */
+	QObject::connect(&popup, &QMenu::aboutToHide, &popup,
+		[closed_at]() {
+			if (closed_at)
+				closed_at->start();
+		});
 
 	auto *list = new MenuList(&popup);
 	list->setFrameShape(QFrame::NoFrame);
@@ -3696,9 +4210,55 @@ void MainBar::apply_platform_layout()
 		 * wide, and a tap aimed at the icon is a tap at the button. The two
 		 * that carry the file menus are left out here and given a list of
 		 * their own further down.
+		 *
+		 * The button that names the device is left out as well: its click is
+		 * already wired to open the list (DeviceToolButton::on_button_clicked).
+		 * With the press opening the menu too, the menu came up, the release
+		 * that found it open closed it again - and that same release, arriving
+		 * while the window was being hidden, also clicked the button and opened
+		 * the menu once more. The two chased each other for good: the bar
+		 * answered nothing after that.
 		 */
-		if (button->menu() && button != open_button_ && button != save_button_)
+		if (button->menu() && button != open_button_ && button != save_button_
+			&& button != &device_selector_) {
 			button->setPopupMode(QToolButton::InstantPopup);
+
+			/*
+			 * On a desk the main part of a tool button runs its default
+			 * action and the arrow beside it opens the menu. A finger
+			 * has no such arrow to aim at: every tap is a tap at the
+			 * button, and a tap that the touch delivered in a different
+			 * order than a mouse click - the menu opening on the "hover"
+			 * a finger starts with, the press of that same tap arriving
+			 * after it - was taken for a click. The button of the decoded
+			 * results, whose default action opens the tabular view,
+			 * opened it by itself after a tap or two; the file buttons
+			 * opened their dialogs the same way.
+			 *
+			 * So the action is let go here: a tap opens the menu, and what
+			 * the menu holds is what runs. The label and the icon go back
+			 * on the button, because dropping the action takes them with
+			 * it.
+			 */
+			if (QAction *action = button->defaultAction()) {
+				const QString label = button->text();
+				const QIcon icon = button->icon();
+
+				button->setDefaultAction(nullptr);
+				button->setText(label);
+				button->setIcon(icon);
+
+				/*
+				 * Once the action is gone the hint a long press
+				 * brings down is read from the button's own tooltip
+				 * (TouchHintFilter::hint_for()). The action of the
+				 * decoded results carries none, and its text used
+				 * to stand in for it - the label does so now.
+				 */
+				if (button->toolTip().isEmpty())
+					button->setToolTip(label);
+			}
+		}
 
 		/*
 		 * A finger leaves the focus behind it: the ring it draws reads as a
@@ -3754,3 +4314,14 @@ void MainBar::apply_platform_layout()
 
 } // namespace toolbars
 } // namespace pv
+
+/*
+ * The back key, from PulseViewActivity: the activity answers the key before
+ * Qt's input code sees it and calls this (see dispatchKeyEvent there).
+ */
+extern "C" JNIEXPORT void JNICALL
+Java_com_weactstudio_u3logicanalyzer_PulseViewActivity_nativeBackPressed(
+	JNIEnv *, jclass)
+{
+	pv::platform::back_requested();
+}

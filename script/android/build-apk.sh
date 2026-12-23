@@ -20,8 +20,8 @@ ANDROID_BUILD_ROOT=${ANDROID_BUILD_ROOT:-/i}
 SDK=${ANDROID_SDK_ROOT:-$ANDROID_ROOT/sdk}
 NDK_VERSION=${NDK_VERSION:-26.3.11579264}
 NDK=${ANDROID_NDK_ROOT:-$SDK/ndk/$NDK_VERSION}
-QT_VERSION=${QT_VERSION:-6.11.1}
-QT_HOST_PATH=${QT_HOST_PATH:-/d/msys64/mingw64/qt6-static}
+QT_VERSION=${QT_VERSION:-6.12.1}
+QT_HOST_PATH=${QT_HOST_PATH:-/d/msys64/mingw64/qt6-static-6.12.1}
 
 ABI=${1:?usage: build-apk.sh x86_64|arm64 [debug|release]}
 BUILD_TYPE=${2:-debug}
@@ -131,7 +131,12 @@ mkdir -p "$APK_DIR/src"
 cp -r "$REPO/pulseview/android/src/"* "$APK_DIR/src/"
 mkdir -p "$APK_DIR/res/xml"
 cp "$REPO/pulseview/android/res/xml/device_filter.xml" "$APK_DIR/res/xml/"
-cp "$REPO/pulseview/android/res/xml/qtprovider_paths.xml" "$APK_DIR/res/xml/"
+# Qt 6.12 ships @xml/qtprovider_paths itself (res/xml and res/xml-v30); up to
+# 6.11 it did not, and the provider declared in the manifest pointed at the
+# copy kept here. Copying that one on top of 6.12 gives "Duplicate resources".
+if [ ! -f "$QT/src/android/java/res/xml/qtprovider_paths.xml" ]; then
+	cp "$REPO/pulseview/android/res/xml/qtprovider_paths.xml" "$APK_DIR/res/xml/"
+fi
 
 # The guide and Qt's own translations travel with the package: a phone has no
 # directory beside the binary to install them into, and without the

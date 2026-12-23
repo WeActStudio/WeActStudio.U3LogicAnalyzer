@@ -1,4 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
 	<string name="pv_app_name">U3 Logic Analyzer</string>
+	<string name="splash_title">U3LogicAnalyzer</string>
+	<string name="splash_subtitle">Logic Analyzer</string>
+	<string name="splash_brand">WeAct Studio</string>
 </resources>

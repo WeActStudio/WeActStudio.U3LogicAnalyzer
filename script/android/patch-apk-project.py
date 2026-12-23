@@ -47,13 +47,15 @@ def main():
     # The template assigns the raw property string to a boolean and Android 16+
     # rejects a compressed (legacy) payload as "not 16 KB aligned".
     s = s.replace("useLegacyPackaging = legacyPackaging", "useLegacyPackaging = false")
-    # resConfig "en" drops the Chinese application name at packaging time.
+    # resConfig "en" (the template up to Qt 6.11) drops the Chinese
+    # application name at packaging time. Qt 6.12 no longer restricts the
+    # locales, so there is no line to replace there.
     s = s.replace('resConfig "en"', "resourceConfigurations += ['en', 'zh']")
     write(p, s)
     s = read(p)
     require("maven.aliyun.com" in s, "maven mirrors in build.gradle")
     require("useLegacyPackaging = false" in s, "uncompressed native libraries")
-    require("resourceConfigurations" in s, "zh resources")
+    require('resConfig "en"' not in s, "zh resources")
 
     g = os.path.join(d, "gradle.properties")
     t = read(g)

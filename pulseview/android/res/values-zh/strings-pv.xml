@@ -1,4 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
 	<string name="pv_app_name">U3逻辑分析仪</string>
+	<string name="splash_subtitle">逻辑分析仪</string>
 </resources>

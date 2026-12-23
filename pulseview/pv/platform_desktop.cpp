@@ -24,6 +24,7 @@
  * where the same entry points do what a touch screen needs.
  */
 
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QMenu>
@@ -125,9 +126,13 @@ bool prepare_decoders()
 	return true;
 }
 
-void show_action_list(QWidget *anchor, QMenu *menu)
+void show_action_list(QWidget *anchor, QMenu *menu, QElapsedTimer *closed_at)
 {
+	if (closed_at)
+		closed_at->start();
 	menu->exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+	if (closed_at)
+		closed_at->start();
 }
 
 void install_device_transport()
