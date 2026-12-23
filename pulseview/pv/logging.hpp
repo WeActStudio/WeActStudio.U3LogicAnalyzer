@@ -51,6 +51,10 @@ public:
 public:
 	~Logging();
 	void init();
+#ifdef ENABLE_DECODE
+	/* Called once libsigrokdecode is up: it keeps no log callback before. */
+	void install_srd_handler();
+#endif
 
 	int get_log_level() const;
 	void set_log_level(int level);

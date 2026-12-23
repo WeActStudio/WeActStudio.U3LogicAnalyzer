@@ -250,6 +250,7 @@ const QString GlobalSettings::Key_General_Style = "General_Style";
 const QString GlobalSettings::Key_General_SaveWithSetup = "General_SaveWithSetup";
 const QString GlobalSettings::Key_General_StartAllSessions = "General_StartAllSessions";
 const QString GlobalSettings::Key_General_KeepFilteredOnly = "General_KeepFilteredOnly";
+const QString GlobalSettings::Key_General_NoInstructionNotice = "General_NoInstructionNotice";
 const QString GlobalSettings::Key_View_ZoomToFitDuringAcq = "View_ZoomToFitDuringAcq";
 const QString GlobalSettings::Key_View_ZoomToFitAfterAcq = "View_ZoomToFitAfterAcq";
 const QString GlobalSettings::Key_View_TriggerIsZeroTime = "View_TriggerIsZeroTime";
@@ -377,6 +378,10 @@ void GlobalSettings::set_defaults_where_needed()
 	// Keep the raw samples unless the user asks for the filtered ones only
 	if (!contains(Key_General_KeepFilteredOnly))
 		setValue(Key_General_KeepFilteredOnly, false);
+
+	// The instruction set notice is shown until the user silences it
+	if (!contains(Key_General_NoInstructionNotice))
+		setValue(Key_General_NoInstructionNotice, false);
 
 	// Enable zoom-to-fit after acquisition by default
 	if (!contains(Key_View_ZoomToFitAfterAcq))

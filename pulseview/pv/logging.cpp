@@ -33,6 +33,10 @@
 
 #include <QApplication>
 
+#ifdef Q_OS_ANDROID
+#include <android/log.h>
+#endif
+
 using std::cout;
 using std::endl;
 using std::lock_guard;
@@ -50,6 +54,8 @@ static void *prev_sr_log_cb_data;
 #ifdef ENABLE_DECODE
 static srd_log_callback prev_srd_log_cb;
 static void *prev_srd_log_cb_data;
+/* Set once srd_init() has run: its log calls are answered before that. */
+static bool srd_ready_ = false;
 #endif
 
 Logging::~Logging()
@@ -81,13 +87,25 @@ void Logging::init()
 	qInstallMessageHandler(log_pv);
 	sr_log_callback_get(&prev_sr_log_cb, &prev_sr_log_cb_data);
 	sr_log_callback_set(log_sr, nullptr);
-#ifdef ENABLE_DECODE
-	srd_log_callback_get(&prev_srd_log_cb, &prev_srd_log_cb_data);
-	srd_log_callback_set(log_srd, nullptr);
-#endif
 
 	GlobalSettings::add_change_handler(this);
 }
+
+#ifdef ENABLE_DECODE
+void Logging::install_srd_handler()
+{
+	/*
+	 * libsigrokdecode only takes a log callback once srd_init() has run;
+	 * set before that it answers "Library is not initialized." and keeps
+	 * its default. It is handed the level libsigrok was given meanwhile,
+	 * so that -l given at the command line holds for the decoders too.
+	 */
+	srd_ready_ = true;
+	srd_log_callback_get(&prev_srd_log_cb, &prev_srd_log_cb_data);
+	srd_log_callback_set(log_srd, nullptr);
+	srd_log_loglevel_set(sr_log_loglevel_get());
+}
+#endif
 
 int Logging::get_log_level() const
 {
@@ -99,7 +117,10 @@ void Logging::set_log_level(int level)
 {
 	sr_log_loglevel_set(level);
 #ifdef ENABLE_DECODE
-	srd_log_loglevel_set(level);
+	/* Before the decoders are up the call is refused and lost;
+	 * install_srd_handler() takes the level from libsigrok then. */
+	if (srd_ready_)
+		srd_log_loglevel_set(level);
 #endif
 }
 
@@ -160,6 +181,20 @@ out:
 		logged_text(s);
 }
 
+#ifdef Q_OS_ANDROID
+static int android_log_priority(QtMsgType type)
+{
+	switch (type) {
+	case QtDebugMsg: return ANDROID_LOG_DEBUG;
+	case QtInfoMsg: return ANDROID_LOG_INFO;
+	case QtWarningMsg: return ANDROID_LOG_WARN;
+	case QtCriticalMsg: return ANDROID_LOG_ERROR;
+	case QtFatalMsg: return ANDROID_LOG_FATAL;
+	}
+	return ANDROID_LOG_INFO;
+}
+#endif
+
 void Logging::log_pv(QtMsgType type, const QMessageLogContext &context, const QString &msg)
 {
 	(void)type;
@@ -168,6 +203,18 @@ void Logging::log_pv(QtMsgType type, const QMessageLogContext &context, const QS
 	logging.log(msg, LogSource_pv);
 
 	cout << msg.toUtf8().data() << endl;
+
+#ifdef Q_OS_ANDROID
+	/*
+	 * The log page of the window is not visible from outside the phone.
+	 * The same lines go to logcat, so that a log taken after a crash on a
+	 * device tells what Qt complained about just before it - the deadlock
+	 * protector of the Android plugin, for one, names the call that holds
+	 * it in a qWarning right before it goes.
+	 */
+	__android_log_print(android_log_priority(type), "pv", "%s",
+		msg.toLocal8Bit().constData());
+#endif
 }
 
 int Logging::log_sr(void *cb_data, int loglevel, const char *format, va_list args)

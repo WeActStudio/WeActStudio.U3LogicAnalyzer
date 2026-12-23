@@ -1083,5 +1083,42 @@ void watch_color_scheme(const std::function<void()> &callback)
 
 #endif
 
+InstructionSupport instruction_support()
+{
+	InstructionSupport r;
+
+#if defined(__x86_64__) || defined(_M_X64)
+	r.arch = QStringLiteral("x86-64");
+	/*
+	 * SSE2 is the x86-64 baseline and the path the code falls back to.
+	 * AVX2 is only taken where the CPU and the OS offer it; the OS has to
+	 * preserve the upper halves of the vector registers across context
+	 * switches, which __builtin_cpu_supports("avx2") takes into account.
+	 * Only GCC and Clang builds carry that path (see logic_filter.h and
+	 * soft-trigger.c), so any other compiler must not claim it.
+	 */
+	r.used << QStringLiteral("SSE2");
+	r.available << QStringLiteral("SSE2");
+#if defined(__GNUC__) || defined(__clang__)
+	r.used << QStringLiteral("AVX2");
+	__builtin_cpu_init();
+	if (!qEnvironmentVariableIsSet("U3_DISABLE_AVX2") &&
+			__builtin_cpu_supports("avx2"))
+		r.available << QStringLiteral("AVX2");
+#endif
+#elif defined(__aarch64__) || defined(_M_ARM64)
+	r.arch = QStringLiteral("arm64");
+	r.used << QStringLiteral("NEON");
+	r.available << QStringLiteral("NEON");	/* part of AArch64 */
+#else
+	r.arch = QStringLiteral("unknown");
+#endif
+
+	for (const QString &u : r.used)
+		if (!r.available.contains(u))
+			r.missing << u;
+	return r;
+}
+
 } // namespace util
 } // namespace pv

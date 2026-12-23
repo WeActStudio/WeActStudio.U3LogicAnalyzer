@@ -424,10 +424,6 @@ int main(int argc, char *argv[])
 				break;
 			}
 
-#ifdef ENABLE_DECODE
-			srd_log_loglevel_set(loglevel);
-#endif
-
 			if (loglevel >= 5) {
 				const QSettings settings;
 				qDebug() << "Settings:" << settings.fileName()
@@ -553,6 +549,17 @@ int main(int argc, char *argv[])
 		if (!decoders_ready) {
 			qDebug() << "ERROR: libsigrokdecode init failed.";
 		} else {
+			/*
+			 * The decoder library takes its log callback only once it
+			 * is up. Asked for before srd_init() it answers "Library
+			 * is not initialized." and the messages go nowhere; the
+			 * level libsigrok was given is carried over here as well
+			 * (see Logging::install_srd_handler()).
+			 */
+#ifdef ANDROID
+			pv::AndroidLogHandler::install_srd_callback();
+#endif
+			pv::logging.install_srd_handler();
 			srd_decoder_load_all();
 		}
 #endif
@@ -600,6 +607,10 @@ int main(int argc, char *argv[])
 				 */
 				w.start_hot_plug();
 			}
+
+			/* Say so when a SIMD set the build accelerates with is missing. */
+			pv::MainWindow::checkInstructionSupport(&w);
+
 #ifdef ENABLE_SIGNALS
 			if (SignalHandler::prepare_signals()) {
 				SignalHandler *const handler = new SignalHandler(&w);

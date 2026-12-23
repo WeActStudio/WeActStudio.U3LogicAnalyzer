@@ -37,6 +37,7 @@
 
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QFontMetrics>
 #include <QKeySequence>
 #include <QMessageBox>
@@ -374,6 +375,26 @@ DesktopColorScheme desktop_color_scheme();
  * there.
  */
 void watch_color_scheme(const std::function<void()> &callback);
+
+/**
+ * The SIMD instruction sets this build has accelerated code for, and the
+ * ones the CPU of this process actually offers.
+ *
+ * "used" is a property of the binary: x86-64 builds carry SSE2 (the
+ * baseline, always taken if nothing better is there) and an AVX2 path that
+ * is chosen at run time; AArch64 builds use NEON, which is part of the
+ * architecture. "available" is what the CPU reports here; everything in
+ * "used" but not in "available" runs on the slower fallback code, which is
+ * what the start-up notice and the About page tell the user about.
+ */
+struct InstructionSupport {
+	QString arch;
+	QStringList used;
+	QStringList available;
+	QStringList missing;
+};
+
+InstructionSupport instruction_support();
 
 } // namespace util
 } // namespace pv

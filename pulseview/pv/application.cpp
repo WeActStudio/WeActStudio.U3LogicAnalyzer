@@ -272,6 +272,16 @@ void Application::collect_version_info(pv::DeviceManager &device_manager)
 	}
 	version_info_.emplace_back("CH32H417 Logic Analyzer", version_str);
 	version_info_.emplace_back("Qt", qVersion());
+	{
+		const pv::util::InstructionSupport simd = pv::util::instruction_support();
+		version_info_.emplace_back("SIMD (software)",
+			simd.used.join(", "));
+		version_info_.emplace_back(QString("SIMD (CPU, %1)").arg(simd.arch),
+			simd.available.join(", "));
+		if (!simd.missing.isEmpty())
+			version_info_.emplace_back("SIMD (not supported)",
+				simd.missing.join(", "));
+	}
 	version_info_.emplace_back("glibmm", PV_GLIBMM_VERSION);
 	version_info_.emplace_back("Boost", BOOST_LIB_VERSION);
 	version_info_.emplace_back("exprtk", QString::fromUtf8(exprtk::information::date));
