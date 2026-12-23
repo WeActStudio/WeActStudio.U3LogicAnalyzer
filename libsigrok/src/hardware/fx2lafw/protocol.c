@@ -661,7 +661,7 @@ static void LIBUSB_CALL receive_transfer(struct libusb_transfer *transfer)
 	gboolean packet_has_error = FALSE;
 	unsigned int num_samples;
 	int trigger_offset, cur_sample_count, unitsize, processed_samples;
-	int pre_trigger_samples;
+	uint64_t pre_trigger_samples;
 	uint8_t *work;
 	uint64_t written;
 	size_t actual_length;
@@ -940,9 +940,10 @@ static int start_transfers(const struct sr_dev_inst *sdi)
 	}
 
 	if ((trigger = sr_session_trigger_get(sdi->session))) {
-		int pre_trigger_samples = 0;
+		uint64_t pre_trigger_samples = 0;
 		if (devc->limit_samples > 0)
-			pre_trigger_samples = (devc->capture_ratio * devc->limit_samples) / 100;
+			pre_trigger_samples = ((uint64_t)devc->capture_ratio
+				* devc->limit_samples) / 100;
 		devc->stl = soft_trigger_logic_new(sdi, trigger, pre_trigger_samples,
 			0, FALSE);
 		if (!devc->stl)

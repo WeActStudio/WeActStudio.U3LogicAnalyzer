@@ -444,6 +444,177 @@ static void test_unit_size_two(void)
 	}
 }
 
+/*
+ * A caller that only wants the state moved on (the trigger filter feeds
+ * blocks with dst == NULL) must get the same state as one that keeps the
+ * output: same counts, same carry, same history.
+ */
+static void test_dst_null_keeps_state(void)
+{
+	uint8_t in[512 * 2];
+	uint8_t out[512 * 2];
+	struct sr_logic_filter_state a, b;
+	uint8_t widths[SR_LOGIC_FILTER_MAX_CHANNELS];
+	int trial, unit, width, c, i, k, wi;
+	static const int wt[] = { 1, 6, 11, 25, 60, 100 };
+
+	srand(20261221);
+	for (trial = 0; trial < 6; trial++) {
+		for (unit = 1; unit <= 2; unit++) {
+			for (wi = 0; wi < 6; wi++) {
+				width = wt[wi];
+				memset(widths, 0, sizeof(widths));
+				for (c = 0; c < 16; c++)
+					widths[c] = (wi & 1) ?
+						(uint8_t)((c + trial) % (width + 1)) :
+						(uint8_t)width;
+				for (i = 0; i < 512 * 2; i++)
+					in[i] = (uint8_t)rand();
+
+				sr_logic_filter_reset(&a, widths, 16, (unsigned int)unit);
+				sr_logic_filter_reset(&b, widths, 16, (unsigned int)unit);
+
+				for (k = 0; k < 512; k += 73) {
+					uint64_t n = (uint64_t)(512 - k < 73 ? 512 - k : 73);
+					uint64_t wa = sr_logic_filter_transform(&a,
+						in + (size_t)k * unit, out, n,
+						(unsigned int)unit);
+					uint64_t wb = sr_logic_filter_transform(&b,
+						in + (size_t)k * unit, NULL, n,
+						(unsigned int)unit);
+
+					CHECK(wa == wb,
+						"dst NULL: written %llu vs %llu (unit %d width %d)",
+						(unsigned long long)wa,
+						(unsigned long long)wb, unit, width);
+				}
+				CHECK(a.last_y == b.last_y,
+					"dst NULL: carry %04x vs %04x (unit %d width %d)",
+					a.last_y, b.last_y, unit, width);
+				CHECK(a.pos == b.pos && a.hist_n == b.hist_n,
+					"dst NULL: position/history length differ");
+				CHECK(memcmp(a.hist, b.hist, sizeof(a.hist)) == 0,
+					"dst NULL: history differs (unit %d width %d)",
+					unit, width);
+			}
+		}
+	}
+}
+
+/*
+ * An 8-channel reference for the wide-width test (one byte a sample, all
+ * eight bits judged on the same width).
+ */
+static void reference_8ch(const uint8_t *in, uint8_t *out, int n,
+			  unsigned int width)
+{
+	int t, c, k;
+
+	memset(out, 0, (size_t)n);
+	for (t = 0; t < n; t++) {
+		for (c = 0; c < 8; c++) {
+			const int here = (in[t] >> c) & 1;
+			int uniform = 1;
+			int value;
+
+			for (k = 1; k <= (int)width; k++) {
+				if (t + k >= n ||
+				    ((in[t + k] >> c) & 1) != here) {
+					uniform = 0;
+					break;
+				}
+			}
+			if (uniform)
+				value = here;
+			else if (t > 0)
+				value = (out[t - 1] >> c) & 1;
+			else
+				value = here;
+			if (value)
+				out[t] |= (uint8_t)(1u << c);
+		}
+	}
+}
+
+/*
+ * Wide uniform widths go through the sliding-window mask builder: every
+ * channel on the same width from 16 up to the maximum, random data, several
+ * chunk sizes, compared with the definition. Then a subset of channels only,
+ * and two large widths mixed (which keeps the pair loop).
+ */
+static void test_wide_uniform_widths(void)
+{
+	uint8_t in[384 * 2], out[384 * 2], want[384 * 2];
+	uint8_t widths[SR_LOGIC_FILTER_MAX_CHANNELS];
+	unsigned int w[16];
+	static const unsigned int wide[] = { 16, 17, 24, 33, 50, 64, 99, 100 };
+	static const int chunks[] = { 384, 73, 300, 5 };
+	int i, ui, wi, ci, bad;
+	unsigned int width;
+
+	srand(24680);
+	for (i = 0; i < 384 * 2; i++)
+		in[i] = (uint8_t)rand();
+
+	for (wi = 0; wi < (int)(sizeof(wide) / sizeof(wide[0])); wi++) {
+		width = wide[wi];
+		for (i = 0; i < 16; i++)
+			w[i] = width;
+		memset(widths, (uint8_t)width, sizeof(widths));
+		reference_multiwidth(in, want, 384, w, 2);
+		for (ci = 0; ci < (int)(sizeof(chunks) / sizeof(chunks[0])); ci++) {
+			run_chunked_widths(in, out, 384, widths, 16, 2,
+				chunks[ci]);
+			bad = 0;
+			for (ui = 0; ui < 384 - (int)width; ui++) {
+				if (memcmp(out + ui * 2, want + ui * 2, 2)) {
+					bad = 1;
+					break;
+				}
+			}
+			CHECK(!bad, "wide u16 width %u chunk %d differs at %d",
+				width, chunks[ci], ui);
+		}
+
+		reference_8ch(in, want, 384, width);
+		for (ci = 0; ci < (int)(sizeof(chunks) / sizeof(chunks[0])); ci++) {
+			run_chunked_widths(in, out, 384, widths, 16, 1,
+				chunks[ci]);
+			bad = 0;
+			for (ui = 0; ui < 384 - (int)width; ui++) {
+				if (out[ui] != want[ui]) {
+					bad = 1;
+					break;
+				}
+			}
+			CHECK(!bad, "wide u8 width %u chunk %d differs at %d",
+				width, chunks[ci], ui);
+		}
+	}
+
+	/* Every other channel enabled, still one shared width. */
+	for (i = 0; i < 16; i++) {
+		w[i] = (i & 1) ? 100u : 0u;
+		widths[i] = (uint8_t)w[i];
+	}
+	reference_multiwidth(in, want, 384, w, 2);
+	run_chunked_widths(in, out, 384, widths, 16, 2, 77);
+	for (ui = 0; ui < 384 - 100; ui++)
+		CHECK(memcmp(out + ui * 2, want + ui * 2, 2) == 0,
+			"wide partial-channel uniform differs at %d", ui);
+
+	/* Two different large widths: the pair loop stays. */
+	for (i = 0; i < 16; i++) {
+		w[i] = (i < 8) ? 100u : 60u;
+		widths[i] = (uint8_t)w[i];
+	}
+	reference_multiwidth(in, want, 384, w, 2);
+	run_chunked_widths(in, out, 384, widths, 16, 2, 41);
+	for (ui = 0; ui < 384 - 100; ui++)
+		CHECK(memcmp(out + ui * 2, want + ui * 2, 2) == 0,
+			"wide mixed widths differ at %d", ui);
+}
+
 int main(void)
 {
 	test_disabled_is_identity();
@@ -458,6 +629,8 @@ int main(void)
 	test_mixed_widths_random();
 	test_mixed_widths_tail();
 	test_unit_size_two();
+	test_dst_null_keeps_state();
+	test_wide_uniform_widths();
 
 	printf("%d checks, %d failures\n", checks, failures);
 	return failures ? 1 : 0;

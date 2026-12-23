@@ -626,7 +626,7 @@ SR_PRIV int demo_prepare_data(int fd, int revents, void *cb_data)
 	uint64_t samples_todo, logic_done, analog_done, analog_sent, sending_now;
 	int64_t elapsed_us, limit_us, todo_us;
 	int64_t trigger_offset;
-	int pre_trigger_samples;
+	uint64_t pre_trigger_samples;
 
 	(void)fd;
 	(void)revents;

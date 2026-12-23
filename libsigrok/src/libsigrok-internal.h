@@ -2020,18 +2020,33 @@ SR_PRIV void sr_hexdump_free(GString *s);
 struct soft_trigger_logic {
 	const struct sr_dev_inst *sdi;
 	const struct sr_trigger *trigger;
-	int count;
+	/* Samples of the current frame scanned for the trigger so far. Wider
+	 * than int: a frame at 200 MHz passes 2^31 samples in about 10 s. */
+	uint64_t count;
 	int unitsize;
 	int cur_stage;
 	uint8_t *prev_sample;
 	uint8_t *pre_trigger_buffer;
 	uint8_t *pre_trigger_head;
-	int pre_trigger_size;
-	int pre_trigger_fill;
+	/*
+	 * The window and how much of it is held, in bytes. size_t and not int:
+	 * sixteen channels at 200 MHz for ten seconds with half of it before
+	 * the trigger is a window of 1 GB, and the arithmetic around it used
+	 * to overflow the 32 bit int right about there.
+	 */
+	size_t pre_trigger_size;
+	size_t pre_trigger_fill;
 	/* Samples still to be swallowed before matching may start; 0 = now. */
 	uint64_t samples_until_armed;
 	/* Value to reload samples_until_armed with on reset; 0 = never wait. */
 	uint64_t arm_after_samples;
+	/*
+	 * The caller hands the pre-trigger window over itself and sends the
+	 * trigger packet after it: see soft_trigger_logic_send_pre_trigger().
+	 * Handing the window over in one go can keep a driver from reading
+	 * its device for longer than the device can buffer.
+	 */
+	gboolean defer_send;
 	/*
 	 * Glitch filter applied to the sample before it is matched. It is off
 	 * unless a driver hands widths in, which keeps demo and fx2lafw on the
@@ -2041,16 +2056,39 @@ struct soft_trigger_logic {
 	uint8_t filter_on;
 	/* Samples the output trails the input by, equal to the widest width. */
 	uint16_t filter_lag;
+	/*
+	 * Where the filtered samples of one buffer go before they are matched.
+	 * Kept between calls: a block sized allocation per call was an mmap and
+	 * a fistful of page faults for every block that arrived.
+	 */
+	uint8_t *filter_buf;
+	size_t filter_buf_size;
 };
 
 SR_PRIV int logic_channel_unitsize(GSList *channels);
 SR_PRIV struct soft_trigger_logic *soft_trigger_logic_new(
 		const struct sr_dev_inst *sdi, struct sr_trigger *trigger,
-		int pre_trigger_samples, int unitsize, gboolean arm_when_full);
+		uint64_t pre_trigger_samples, int unitsize, gboolean arm_when_full);
 SR_PRIV void soft_trigger_logic_free(struct soft_trigger_logic *st);
 SR_PRIV void soft_trigger_logic_reset(struct soft_trigger_logic *st);
 SR_PRIV int soft_trigger_logic_check(struct soft_trigger_logic *st, uint8_t *buf,
-		int len, int *pre_trigger_samples);
+		int len, uint64_t *pre_trigger_samples);
+/*
+ * The pre-trigger window handed over in slices: how many bytes of it are
+ * still waiting, and handing over at most max_bytes of them (a whole
+ * number of samples), counting the samples sent in *samples_sent.
+ *
+ * With the deferred send set, soft_trigger_logic_check() leaves the window
+ * for the caller to send this way once it reported a match, and sends no
+ * trigger packet: the caller sends it once the window is out.
+ */
+SR_PRIV gsize soft_trigger_logic_pre_trigger_pending(
+		const struct soft_trigger_logic *st);
+SR_PRIV gsize soft_trigger_logic_send_pre_trigger(
+		struct soft_trigger_logic *st, gsize max_bytes,
+		guint64 *samples_sent);
+SR_PRIV void soft_trigger_logic_set_deferred_send(struct soft_trigger_logic *st,
+		gboolean on);
 /*
  * Hands per-channel filter widths to the logic. Call it after
  * soft_trigger_logic_new(); widths may be NULL or all zero to disable.

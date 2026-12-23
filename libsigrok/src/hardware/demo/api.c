@@ -513,9 +513,10 @@ static int dev_acquisition_start(const struct sr_dev_inst *sdi)
 
 	/* Setup triggers */
 	if ((trigger = sr_session_trigger_get(sdi->session))) {
-		int pre_trigger_samples = 0;
+		uint64_t pre_trigger_samples = 0;
 		if (devc->limit_samples > 0)
-			pre_trigger_samples = (devc->capture_ratio * devc->limit_samples) / 100;
+			pre_trigger_samples = ((uint64_t)devc->capture_ratio
+				* devc->limit_samples) / 100;
 		devc->stl = soft_trigger_logic_new(sdi, trigger, pre_trigger_samples,
 			0, FALSE);
 		if (!devc->stl)

@@ -26,6 +26,7 @@
 #include <string.h>
 #include <glib.h>
 #include <libsigrok/libsigrok.h>
+#include <libsigrok/host_feed_profile.h>
 #include "libsigrok-internal.h"
 
 /** @cond PRIVATE */
@@ -1052,7 +1053,12 @@ static void datafeed_dump(const struct sr_datafeed_packet *packet)
 		break;
 	case SR_DF_LOGIC:
 		logic = packet->payload;
-		sr_dbg("bus: Received SR_DF_LOGIC packet (%" PRIu64 " bytes, "
+		/*
+		 * One of these per packet: 400 a second at 400 MB/s, so it
+		 * is kept for SPEW (same as the per-read line in the
+		 * drivers); the once-a-second stats line is the summary.
+		 */
+		sr_spew("bus: Received SR_DF_LOGIC packet (%" PRIu64 " bytes, "
 		       "unitsize = %d).", logic->length, logic->unitsize);
 		break;
 	case SR_DF_FRAME_BEGIN:
@@ -1072,6 +1078,59 @@ static void datafeed_dump(const struct sr_datafeed_packet *packet)
 	}
 }
 
+/*
+ * Host feed profile.
+ *
+ * The host (PulseView) receives the datafeed callback on the driver's read
+ * thread, inside sr_session_send(), so the time it spends there is part of
+ * the driver's "feed" figure. It adds that time here phase by phase and the
+ * driver takes the sums once per statistics window to print where the feed
+ * time went.
+ *
+ * More than one page can capture at the same time, so more than one read
+ * thread may add to these: they are counted with the atomic integer
+ * operations. A take that races an add of the same phase may drop that
+ * add; the figures are diagnostic and a window holds microseconds of at
+ * most a few seconds, well inside the range of the counter.
+ */
+static gint host_feed_usec[SR_HOST_FEED_PHASE_COUNT];
+
+/**
+ * Add the time a host spent in one phase of the datafeed callback.
+ *
+ * @param phase One of #sr_host_feed_phase.
+ * @param usec Microseconds spent; negative values are ignored.
+ */
+SR_API void sr_host_feed_add(int phase, gint64 usec)
+{
+	if (phase < 0 || phase >= SR_HOST_FEED_PHASE_COUNT || usec <= 0)
+		return;
+
+	if (usec > G_MAXINT)
+		usec = G_MAXINT;
+
+	g_atomic_int_add(&host_feed_usec[phase], (gint)usec);
+}
+
+/**
+ * Read a host feed phase's total and start it again from zero.
+ *
+ * @param phase One of #sr_host_feed_phase.
+ *
+ * @return Microseconds accumulated since the last take for that phase.
+ */
+SR_API gint64 sr_host_feed_take(int phase)
+{
+	gint usec;
+
+	if (phase < 0 || phase >= SR_HOST_FEED_PHASE_COUNT)
+		return 0;
+
+	usec = g_atomic_int_get(&host_feed_usec[phase]);
+	g_atomic_int_set(&host_feed_usec[phase], 0);
+
+	return usec;
+}
 /**
  * Helper to send a meta datafeed package (SR_DF_META) to the session bus.
  *

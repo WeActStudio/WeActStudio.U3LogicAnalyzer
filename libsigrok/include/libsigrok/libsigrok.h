@@ -1291,6 +1291,18 @@ enum sr_configkey {
 	 * from byte counts. Read after a capture to explain the stop; a host
 	 * that is merely too slow to consume the data stays at 0. */
 	SR_CONF_LINK_STOP_REASON,
+	/* Bytes per second the device actually delivered during the last
+	 * capture, as counted by the driver's read loop. 0 when the driver
+	 * keeps no count. Read after a capture to explain a stop: against the
+	 * rate that was asked for it says whether the link could not carry
+	 * the rate or the host could not drain the device fast enough. */
+	SR_CONF_LINK_RATE,
+	/* Numbers from the driver's last statistics window, space separated:
+	 * delivered MB/s, needed MB/s, trigger ms per MiB, feed ms per MiB,
+	 * worst gap between reads in ms. Read while a capture runs, for the
+	 * GUI to show; a driver that keeps no statistics answers with an
+	 * empty string. */
+	SR_CONF_LINK_STATS,
 	/* Whether the key on the board starts and stops captures. Set it to
 	 * turn the key into a physical Start/Stop button; the device is told
 	 * with every start whether a press may end the capture it is running. */

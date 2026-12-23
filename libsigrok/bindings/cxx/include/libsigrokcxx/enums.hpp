@@ -742,6 +742,8 @@ public:
 	static const ConfigKey * const USB_VERSION;
 	static const ConfigKey * const SEGMENT_CLEAR;
 	static const ConfigKey * const LINK_STOP_REASON;
+	static const ConfigKey * const LINK_RATE;
+	static const ConfigKey * const LINK_STATS;
 	static const ConfigKey * const KEY_START_STOP;
 	static const ConfigKey * const KEY_PRESSED;
 	static const ConfigKey * const LED_BRIGHTNESS;
@@ -877,6 +879,8 @@ protected:
 	static const ConfigKey _USB_VERSION;
 	static const ConfigKey _SEGMENT_CLEAR;
 	static const ConfigKey _LINK_STOP_REASON;
+	static const ConfigKey _LINK_RATE;
+	static const ConfigKey _LINK_STATS;
 	static const ConfigKey _KEY_START_STOP;
 	static const ConfigKey _KEY_PRESSED;
 	static const ConfigKey _LED_BRIGHTNESS;
