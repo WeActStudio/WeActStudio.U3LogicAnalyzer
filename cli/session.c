@@ -500,6 +500,86 @@ static void props_cleanup(struct df_arg_desc *args)
 	props->first_analog_channel = NULL;
 }
 
+struct pending_logic_chunk {
+	uint8_t *data;
+	uint64_t length;
+	uint16_t unitsize;
+};
+
+/*
+ * Logic handed over before the trigger packet.
+ *
+ * A driver with a software trigger sends the pre-trigger window before it
+ * announces the trigger (soft_trigger_logic_check() sends the samples, then
+ * the trigger packet). Those samples are the start of the capture the
+ * trigger opens, not data to discard: with --wait-trigger they wait here
+ * until the trigger arrives and are then handed to the logic path in order,
+ * ahead of the samples that follow the trigger. Dropping them lost the
+ * pre-trigger window from the output and left the saved capture that many
+ * samples short of the --samples limit.
+ */
+/*
+ * Bytes held in the queue. Bounded by the sample limit when one is set: the
+ * flush cuts what it hands over at the limit, so samples beyond it would be
+ * dropped there anyway and there is no reason to hold them. A driver that
+ * keeps sending before its trigger packet can therefore not make the queue
+ * grow past one capture; without a limit the copy is only allowed to fail
+ * rather than abort the process.
+ */
+static uint64_t pending_logic_bytes = 0;
+static gboolean pending_logic_capped = FALSE;
+
+static void pending_logic_add(GQueue **queue, const struct sr_datafeed_logic *logic)
+{
+	struct pending_logic_chunk *chunk;
+	uint64_t cap = 0;
+
+	if (limit_samples && logic->unitsize &&
+			limit_samples <= G_MAXUINT64 / logic->unitsize)
+		cap = limit_samples * (uint64_t)logic->unitsize;
+
+	if (cap && (logic->length > cap ||
+			pending_logic_bytes > cap - logic->length)) {
+		if (!pending_logic_capped) {
+			pending_logic_capped = TRUE;
+			g_warning("cli: pre-trigger window holds all the samples the limit allows; the rest of it is left out");
+		}
+		return;
+	}
+
+	chunk = g_new(struct pending_logic_chunk, 1);
+	chunk->data = g_try_malloc(logic->length);
+	if (!chunk->data) {
+		g_free(chunk);
+		g_warning("cli: out of memory holding the pre-trigger window");
+		return;
+	}
+	memcpy(chunk->data, logic->data, logic->length);
+	chunk->length = logic->length;
+	chunk->unitsize = logic->unitsize;
+	if (!*queue)
+		*queue = g_queue_new();
+	g_queue_push_tail(*queue, chunk);
+	pending_logic_bytes += logic->length;
+}
+
+static void pending_logic_clear(GQueue **queue)
+{
+	struct pending_logic_chunk *chunk;
+
+	pending_logic_bytes = 0;
+	pending_logic_capped = FALSE;
+
+	if (!*queue)
+		return;
+	while ((chunk = g_queue_pop_head(*queue)) != NULL) {
+		g_free(chunk->data);
+		g_free(chunk);
+	}
+	g_queue_free(*queue);
+	*queue = NULL;
+}
+
 void datafeed_in(const struct sr_dev_inst *sdi,
 		const struct sr_datafeed_packet *packet, void *cb_data)
 {
@@ -507,11 +587,16 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 	static const struct sr_output *oa = NULL;
 	static uint64_t rcvd_samples_logic = 0;
 	static uint64_t rcvd_samples_analog = 0;
+	/* Samples of the current frame: with --frames, --samples is the
+	 * length of one frame and is counted from the frame begin. */
+	static uint64_t rcvd_samples_frame = 0;
 	static uint64_t samplerate = 0;
 	static int triggered = 0;
 	static FILE *outfile = NULL;
 	static struct memory_buffer *mbuf = NULL;
 	static gboolean stop_requested = FALSE;
+	static GQueue *pending_logic = NULL;
+	static gboolean in_pending_flush = FALSE;
 
 	const struct sr_datafeed_meta *meta;
 	const struct sr_datafeed_logic *logic;
@@ -546,6 +631,8 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 	case SR_DF_HEADER:
 		g_debug("cli: Received SR_DF_HEADER.");
 		stop_requested = FALSE;
+		pending_logic_clear(&pending_logic);
+		in_pending_flush = FALSE;
 		if (maybe_config_get(driver, sdi, NULL, SR_CONF_SAMPLERATE,
 				&gvar) == SR_OK) {
 			samplerate = g_variant_get_uint64(gvar);
@@ -594,6 +681,7 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 		}
 
 		rcvd_samples_logic = rcvd_samples_analog = 0;
+		rcvd_samples_frame = 0;
 
 #ifdef HAVE_SRD
 		if (opt_pds) {
@@ -660,6 +748,34 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 			break;
 		}
 		triggered = 1;
+		/*
+		 * Hand the pre-trigger window over now, before the samples that
+		 * follow the trigger. It is handed to the same logic path a
+		 * packet from the driver takes (recursing into this function);
+		 * a stop it raises on reaching the sample limit is left to the
+		 * outer call, after this packet is done.
+		 */
+		if (pending_logic) {
+			struct pending_logic_chunk *chunk;
+
+			in_pending_flush = TRUE;
+			while (!stop_requested &&
+					(chunk = g_queue_pop_head(pending_logic)) != NULL) {
+				struct sr_datafeed_packet pl_packet;
+				struct sr_datafeed_logic pl_logic;
+
+				pl_logic.length = chunk->length;
+				pl_logic.unitsize = chunk->unitsize;
+				pl_logic.data = chunk->data;
+				pl_packet.type = SR_DF_LOGIC;
+				pl_packet.payload = &pl_logic;
+				datafeed_in(sdi, &pl_packet, cb_data);
+				g_free(chunk->data);
+				g_free(chunk);
+			}
+			in_pending_flush = FALSE;
+			pending_logic_clear(&pending_logic);
+		}
 		break;
 
 	case SR_DF_LOGIC:
@@ -678,30 +794,50 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 			break;
 		}
 
-		/* Don't store any samples until triggered. */
-		if (opt_wait_trigger && !triggered)
+		/*
+		 * With --wait-trigger nothing is taken before the trigger
+		 * packet: a logic packet that arrives before it is the
+		 * pre-trigger window the driver hands over first, held until
+		 * the trigger announces the capture it belongs to.
+		 */
+		if (opt_wait_trigger && !triggered) {
+			pending_logic_add(&pending_logic, logic);
 			break;
+		}
 
-		/* Check if we already have enough samples. */
-		if (limit_samples && rcvd_samples_logic >= limit_samples) {
+		/*
+		 * --samples gives the length of one capture. Together with
+		 * --frames every frame is that long and the device ends the
+		 * session after the last one, so the limit is counted from the
+		 * start of the frame; on its own the capture is a single frame
+		 * and the limit is counted over all of it, as before.
+		 */
+		const uint64_t limit_base = opt_frames ? rcvd_samples_frame
+						       : rcvd_samples_logic;
+		if (limit_samples && limit_base >= limit_samples) {
+			if (opt_frames) /* The frame is full. */
+				break;
 			g_message("cli: Already have enough samples (%"PRIu64" >= %"PRIu64"), stopping.",
 				rcvd_samples_logic, limit_samples);
 			stop_requested = TRUE;
 			break;
 		}
 
-		end_sample = rcvd_samples_logic + logic->length / logic->unitsize;
-		/* Cut off last packet according to the sample limit. */
-		if (limit_samples && end_sample > limit_samples)
-			end_sample = limit_samples;
-		input_len = (end_sample - rcvd_samples_logic) * logic->unitsize;
+		uint64_t frame_take = logic->length / logic->unitsize;
+		/* Cut off the packet according to the sample limit. */
+		if (limit_samples && frame_take > limit_samples - limit_base)
+			frame_take = limit_samples - limit_base;
+		end_sample = rcvd_samples_logic + frame_take;
+		input_len = frame_take * logic->unitsize;
 
 		if (mbuf && input_len > 0) {
 			memory_buffer_add_chunk(mbuf, logic->data, input_len,
 				logic->unitsize);
 			rcvd_samples_logic = end_sample;
+			rcvd_samples_frame += frame_take;
 
-			if (limit_samples && rcvd_samples_logic >= limit_samples) {
+			if (!opt_frames && limit_samples &&
+					rcvd_samples_logic >= limit_samples) {
 				g_message("cli: Sample limit reached (%" PRIu64 "), stopping session.",
 					rcvd_samples_logic);
 				stop_requested = TRUE;
@@ -815,16 +951,17 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 #endif
 
 				/* 检查是否这是最后一块数据，如果是则发送 EOF */
-				if (limit_samples && end_sample >= limit_samples) {
+				if (!opt_frames && limit_samples && end_sample >= limit_samples) {
 					g_message("cli: Last chunk reached, sending EOF.");
 					srd_session_send_eof(srd_sess);
 				}
 		}
 
 		rcvd_samples_logic = end_sample;
+		rcvd_samples_frame += frame_take;
 
 		/* Stop acquisition when sample limit is reached. */
-		if (limit_samples && rcvd_samples_logic >= limit_samples) {
+		if (!opt_frames && limit_samples && rcvd_samples_logic >= limit_samples) {
 			g_message("cli: Sample limit reached (%"PRIu64"), stopping session.",
 				rcvd_samples_logic);
 #ifdef HAVE_SRD
@@ -861,6 +998,7 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 
 	case SR_DF_FRAME_BEGIN:
 		g_debug("cli: Received SR_DF_FRAME_BEGIN.");
+		rcvd_samples_frame = 0;
 		break;
 
 	case SR_DF_FRAME_END:
@@ -900,6 +1038,7 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 	 */
 	if (packet->type == SR_DF_END) {
 		g_message("cli: Received SR_DF_END.");
+		pending_logic_clear(&pending_logic);
 		if (mbuf && mbuf->chunk_count > 0) {
 			g_message("cli: Writing %" PRIu64 " samples to file...",
 				mbuf->total_samples);
@@ -947,7 +1086,13 @@ void datafeed_in(const struct sr_dev_inst *sdi,
 	 * drivers answer it with SR_DF_END right away, which frees the output
 	 * module. Doing that in the middle of the packet would drop its samples.
 	 */
-	if (stop_requested) {
+	/*
+	 * While the pre-trigger window is being handed over from the
+	 * SR_DF_TRIGGER handler above, a stop it raises is left to the outer
+	 * call: sr_session_stop() ends the session right here and the
+	 * pending list being walked belongs to the call in progress.
+	 */
+	if (stop_requested && !in_pending_flush) {
 		stop_requested = FALSE;
 		sr_session_stop(session);
 	}
