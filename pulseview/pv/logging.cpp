@@ -135,12 +135,22 @@ QString Logging::last_sr_message() const
 	return last_sr_message_;
 }
 
+QStringList Logging::last_sr_messages() const
+{
+	lock_guard<mutex> log_lock(log_mutex_);
+	return sr_tail_;
+}
+
 void Logging::log(const QString &text, int source)
 {
 	lock_guard<mutex> log_lock(log_mutex_);
 
-	if (source == LogSource_sr)
+	if (source == LogSource_sr) {
 		last_sr_message_ = text;
+		sr_tail_.append(text);
+		while (sr_tail_.size() > 4)
+			sr_tail_.removeFirst();
+	}
 
 	if (buffer_.size() >= buffer_size_)
 		buffer_.removeFirst();

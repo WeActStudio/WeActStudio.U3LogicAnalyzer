@@ -22,6 +22,8 @@
 
 #include "util.hpp"
 
+#include "platform_hooks.hpp"
+
 #include <extdef.h>
 
 #include <algorithm>
@@ -802,6 +804,14 @@ uint64_t available_memory()
 		(uint64_t)page_size;
 #else
 	/*
+	 * A phone answers through its activity manager: what its /proc/meminfo
+	 * shows is not what a process can have there.
+	 */
+	uint64_t total = 0, available = 0;
+	if (platform::device_memory(&total, &available))
+		return available;
+
+	/*
 	 * MemAvailable is the estimate that counts what the page cache can give
 	 * back; sysinfo().freeram leaves that out and under-reports on almost
 	 * every system.
@@ -871,16 +881,33 @@ uint64_t process_memory()
 		return 0;
 
 	char line[256];
-	uint64_t resident_kb = 0;
+	uint64_t resident_kb = 0, swapped_kb = 0;
 
 	while (fgets(line, sizeof(line), status)) {
 		if (sscanf(line, "VmRSS: %llu kB", &resident_kb) == 1)
-			break;
+			continue;
+		sscanf(line, "VmSwap: %llu kB", &swapped_kb);
 	}
 
 	fclose(status);
-	return resident_kb * 1024;
+	return (resident_kb + swapped_kb) * 1024;
 #endif
+}
+
+uint64_t capture_memory_budget()
+{
+	uint64_t total = 0, available = 0;
+
+	/*
+	 * A phone holds the whole capture in its own memory and its system
+	 * ends a process that overstays what it is willing to give it. The
+	 * capture gets a quarter of the device's memory: the rest stays with
+	 * the system and with what the window itself takes.
+	 */
+	if (!platform::device_memory(&total, &available) || total == 0)
+		return 0;
+
+	return total / 4;
 }
 
 void apply_window_theme(QWidget *window, bool dark)

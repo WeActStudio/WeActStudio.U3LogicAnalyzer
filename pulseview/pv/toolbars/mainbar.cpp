@@ -145,6 +145,11 @@ QString mask_html(const QString &title, const QString &hint)
  * having been done. */
 const int FilterMaskMinVisibleMs = 300;
 
+/* How much room the mip map and the rest of the capture's bookkeeping take
+ * on top of the samples themselves. The memory note and the ceiling on what
+ * a capture may hold are both worked out with it. */
+const double CaptureOverhead = 1.15;
+
 } // namespace
 
 namespace pv
@@ -925,6 +930,14 @@ namespace pv
 			// Setup session_ events
 			connect(&session_, SIGNAL(capture_state_changed(int)),
 					this, SLOT(on_capture_state_changed(int)));
+			/* A filter width is a second copy of the samples, so the
+			 * ceiling of the sample count moves with it: the rebuild that
+			 * follows a width change is the moment the new widths count. */
+			connect(&session_, &Session::filter_rebuild_finished, this,
+				[this]() {
+					update_sample_count_selector();
+					update_memory_note();
+				});
 			connect(&capture_mask_timer_, &QTimer::timeout,
 					this, &MainBar::update_capturing_mask);
 			connect(&session, SIGNAL(device_changed()),
@@ -1578,6 +1591,11 @@ namespace pv
 			offline_mask_label_->setText(capture_mask_text(percent, capture_armed_));
 		}
 
+		void MainBar::drop_capture_cover()
+		{
+			clear_capture_mask();
+		}
+
 		void MainBar::clear_capture_mask()
 		{
 			capture_mask_timer_.stop();
@@ -2228,15 +2246,12 @@ namespace pv
 			min_sample_count = min(max(min_sample_count, MinSampleCount),
 								   max_sample_count);
 
-			// Max data: 18,000,000,000 bytes   Min data: 100 bytes
-			// max_time = 18000000000 / sample_rate_.get_current_data(sample_rate_.get_current_index())
-			// min_time = 0.0001S = 100us
+			// Min data: 100 bytes, min_time = 0.0001S = 100us
 			uint64_t sampleRate = sample_rate_.get_current_data(sample_rate_.get_current_index());
 			if (sampleRate < 1ULL || sampleRate > 1000005000ULL)
 			{
 				sampleRate = 25000;
 			}
-			double max_time = 18000000000.00 / ((double)sampleRate * (double)(channel_number_ / 8.00));
 			shared_ptr<devices::HardwareDevice> hw_dev_for_min_time =
 				std::dynamic_pointer_cast<devices::HardwareDevice>(device);
 			bool is_demo_min_time = false;
@@ -2245,6 +2260,12 @@ namespace pv
 				is_demo_min_time = (driver_name == "demo");
 			}
 			double min_time = is_demo_min_time ? 0.004 : 0.01;
+			double max_time = max_capture_data_bytes() /
+				((double)sampleRate * (double)(channel_number_ / 8.00));
+			/* Where the ceiling leaves no room for the list to be one, the
+			 * shortest entry stays one step above the floor. */
+			if (max_time < min_time * 2.0)
+				max_time = min_time * 2.0;
 			sample_count_.show_125_list(min_time * 10000, max_time * 10000); // commit sample count
 
 			if (sr_dev->config_check(ConfigKey::LIMIT_SAMPLES, Capability::GET))
@@ -3469,8 +3490,8 @@ namespace pv
 			sample_count = ((double)sample_count_.get_current_data(sample_count_.get_current_index())) / 10000.00 * (double)sample_rate_.get_current_data(sample_rate_.get_current_index());
 			{
 				const double bytes_per_sample = (double)(channel_number_ / 8.00);
-				const double max_samples =
-					18000000000.00 / (bytes_per_sample > 0.0 ? bytes_per_sample : 1.0);
+				const double max_samples = max_capture_data_bytes() /
+					(bytes_per_sample > 0.0 ? bytes_per_sample : 1.0);
 				if (sample_count <= 0)
 					sample_count = 0.5 * (double)sample_rate_.get_current_data(sample_rate_.get_current_index());
 				else if (sample_count > max_samples)
@@ -4267,6 +4288,15 @@ namespace pv
 
 		void MainBar::on_setting_changed(const QString &key, const QVariant &value)
 		{
+			if (key == GlobalSettings::Key_General_KeepFilteredOnly) {
+				/* One copy of the samples instead of two: the room the
+				 * capture has, and the longest one it is offered, move
+				 * with the setting. */
+				update_sample_count_selector();
+				update_memory_note();
+				return;
+			}
+
 			if (key != GlobalSettings::Key_View_ShowCaptureMask)
 				return;
 
@@ -4338,6 +4368,52 @@ namespace pv
 			update_memory_note();
 		}
 
+		/*
+		 * How much raw sample data a capture may hold, in bytes.
+		 *
+		 * A desktop has always allowed 18 GB. A device that reports its
+		 * memory (a phone) gets a share of it instead: the samples are
+		 * kept in full and, unless only the filtered copy is kept, a
+		 * filtered copy sits beside them, with the mip map taking its
+		 * part of the room as well.
+		 */
+		double MainBar::max_capture_data_bytes() const
+		{
+			double bytes = 18000000000.00;
+
+			const uint64_t budget = pv::util::capture_memory_budget();
+			if (budget > 0)
+				bytes = min(bytes,
+					(double)budget / (capture_copies() * CaptureOverhead));
+
+			return bytes;
+		}
+
+		/*
+		 * How many copies of the samples a capture keeps.
+		 *
+		 * One: the samples themselves. A channel that carries a filter
+		 * width keeps a filtered copy beside them as well, and that is the
+		 * second one. "Keep filtered samples only" stores the filter's
+		 * output and nothing else, so it stays at one either way. What the
+		 * capture may hold and the memory note are both worked out from
+		 * this, which is what makes the ceiling move with the filter.
+		 */
+		double MainBar::capture_copies() const
+		{
+			GlobalSettings settings;
+			if (settings.value(GlobalSettings::Key_General_KeepFilteredOnly).toBool())
+				return 1.0;
+
+			for (const shared_ptr<data::SignalBase> &sig : session_.signalbases()) {
+				if (sig && sig->type() == data::SignalBase::LogicChannel &&
+						!sig->is_generated() && sig->filter_samples() > 0)
+					return 2.0;
+			}
+
+			return 1.0;
+		}
+
 		void MainBar::update_memory_note()
 		{
 			pv::views::trace::View *trace_view = this->view();
@@ -4349,7 +4425,9 @@ namespace pv
 			 * What the capture would take at worst: one buffer per copy plus
 			 * the mip map and what the process already holds. A signal that
 			 * holds its level costs a fraction of that through the shared
-			 * blocks, which is why this is a warning and not a limit.
+			 * blocks, which is why this is a warning and not a limit. On a phone the
+			 * ceiling of the sample count selector is worked out from the same
+			 * figure.
 			 */
 			const uint64_t rate = sample_rate_.get_current_data(
 				sample_rate_.get_current_index());
@@ -4362,12 +4440,9 @@ namespace pv
 				return;
 			}
 
-			GlobalSettings settings;
-			const bool one_copy = settings.value(
-				GlobalSettings::Key_General_KeepFilteredOnly).toBool();
 			const double bytes_per_sample = channel_number_ > 8 ? 2.0 : 1.0;
-			const double copies = one_copy ? 1.0 : 2.0;
-			const double needed = samples * bytes_per_sample * copies * 1.15;
+			const double copies = capture_copies();
+			const double needed = samples * bytes_per_sample * copies * CaptureOverhead;
 
 			/*
 			 * The window adds the pages up: they capture at the same time,

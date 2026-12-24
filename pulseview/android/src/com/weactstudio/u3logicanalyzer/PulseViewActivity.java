@@ -3,6 +3,8 @@ package com.weactstudio.u3logicanalyzer;
 import org.qtproject.qt.android.bindings.QtActivity;
 import org.sigrok.androidutils.UsbSupplicant;
 
+import android.app.ActivityManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
@@ -180,6 +182,46 @@ public class PulseViewActivity extends QtActivity
 					window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 			}
 		});
+	}
+
+	/**
+	 * The memory the device has, in bytes (ActivityManager.MemoryInfo's
+	 * totalMem). Called from Qt while a capture is being sized; the phone's
+	 * own memory management goes by these figures, while its /proc/meminfo
+	 * does not say what a process can have.
+	 */
+	public static long getTotalMemory()
+	{
+		return memoryInfo(true);
+	}
+
+	/**
+	 * What the system can still hand out, in bytes (availMem).
+	 */
+	public static long getAvailableMemory()
+	{
+		return memoryInfo(false);
+	}
+
+	private static long memoryInfo(boolean total)
+	{
+		final PulseViewActivity activity = instance;
+		if (activity == null)
+			return 0L;
+
+		try {
+			ActivityManager am = (ActivityManager)
+				activity.getSystemService(Context.ACTIVITY_SERVICE);
+			if (am == null)
+				return 0L;
+
+			ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+			am.getMemoryInfo(info);
+			return total ? info.totalMem : info.availMem;
+		} catch (Throwable t) {
+			android.util.Log.w("PV", "memory info unavailable", t);
+			return 0L;
+		}
 	}
 
 	private void applyBarTone(boolean dark)

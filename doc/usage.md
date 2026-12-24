@@ -56,7 +56,7 @@ A wrong input level places the threshold incorrectly: set too high, genuine high
 
 - **Sample rate**: 25 steps from 4 MHz to 200 MHz on a USB 3.0 link; the table follows the link and the channel count (4–20 MHz at 16 channels and 4–40 MHz at 8 channels on USB 2.0).
   ![Sample rate](images/en/sample-rate.png)
-- **Capture length**: from 10 ms. The software uses an 18 GB data figure to define the length ceiling (samples = rate × time, 2 bytes per sample at 16 channels): about 45 s at 200 MHz / 16 channels, 90 s at 8 channels (the actual length is limited by free PC memory).
+- **Capture length**: from 10 ms. On a PC the software uses an 18 GB data figure to define the length ceiling (samples = rate × time, 2 bytes per sample at 16 channels): about 45 s at 200 MHz / 16 channels, 90 s at 8 channels (the actual length is limited by free PC memory). On a phone the ceiling is a quarter of the device's memory, so the list ends earlier: about 8 s at 200 MHz / 16 channels on a 16 GB phone (about 4 s while a channel filter is on, which keeps a second copy of the samples).
 
 > 16 channels at 200 MHz produce 400 MB/s. Both Windows and Linux have been measured to capture continuously at that rate. On a Mac with Apple Silicon (M-series chip) connected through an Apple USB3.1 Hub, the USB path delivers about 394 MB/s: the host's asynchronous read ring (32 x 256 KiB in flight) keeps up throughout, but the device produces 400 MB/s, so its 256 KiB FIFO fills after about 36 ms and the firmware stops, leaving a 200 MHz capture with only about 14 MB. 16 channels at 187.5 MHz (375 MB/s) capture continuously, and 175 MHz (350 MB/s) has more headroom. On such a Mac, use 8 channels for 200 MHz or lower the rate to 187.5 MHz.
 
@@ -75,7 +75,7 @@ Press Start on the tool bar, or the space bar, to begin; press again to stop. Wh
 - **Mode → Single**: stops once the configured number of samples has been collected.
 - **Mode → Repeat**: captures continuously until stopped; each round replaces the previous one.
 - **Pre-trigger**: at 50%, half of the window holds samples from before the trigger and the rest samples after it. The device has no hardware trigger unit; the setting divides the capture window, which is what reveals the state preceding an event.
-- **Long captures**: all data stays in memory. The application checks free memory while data arrives and stops the capture below 512 MB with a message, keeping the data already captured. Fewer channels, a lower rate or a shorter duration allow a longer capture.
+- **Long captures**: all data stays in memory. The application checks free memory while data arrives and stops the capture below 512 MB with a message, keeping the data already captured. On a phone, where the system ends a process that takes too much memory, the capture also stops once the application itself holds more than its share (a quarter of the device's memory). Fewer channels, a lower rate or a shorter duration allow a longer capture.
 - **Memory note**: the bottom right corner of the waveform shows what the capture takes: used now, the worst case for the current settings, and the memory that is free. Click the note to open the breakdown. While a capture runs, the breakdown also lists the rate actually delivered next to the rate the settings need, the time per MB the trigger match and the data feed take, and the longest gap between two reads. The note turns red once the estimate goes above 80% of the free memory.
 - **Trigger mask**: with a trigger condition set, the view is covered from the moment the capture waits for its trigger: "Waiting for trigger" until the condition is met, then "Triggered, capturing" with the share of the configured sample count that has arrived. A capture without a trigger condition wears the "Capturing" cover from its first sample on; clicking that cover sends it away while the capture goes on, while "Waiting for trigger" stays until the trigger fires. Both covers can be switched off under Help → Settings → Trace View with "Show the capture and trigger mask".
 
@@ -398,6 +398,11 @@ The full tool list is in `doc/mcp-server.md`.
 - The sample rate exceeds what the link supports, or the sample count is too large. Lower the rate or shorten the duration and try again.
 - On a Mac with Apple Silicon (M-series chip), 16 channels at 200 MHz need 400 MB/s, which is above what that platform's USB path delivers (about 394 MB/s measured; 187.5 MHz works with the same settings), and the capture fails the same way. Use 8 channels, or lower the rate to 187.5 MHz.
 - The device may still be held by a previous program: unplug and reconnect it.
+
+**A capture fails and the message carries an error code**
+
+- Under the error code the message lists the lines the driver logged on the way to the failure, for example `fx2lafw: Unable to send start command: LIBUSB_ERROR_TIMEOUT.`. They name the step that refused and, where the link reported one, the USB error behind it. The same lines stay on the logging page under Help → Settings → Logging.
+- A bare `generic/unspecified error` means the driver wrote no line of its own: start the capture again, and if it repeats unplug the device and connect it again.
 
 **A notice about instruction sets appears at start-up**
 

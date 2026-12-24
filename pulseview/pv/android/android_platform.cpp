@@ -3279,6 +3279,38 @@ void install_window_hooks(QMainWindow *window)
 	window->setWindowFlag(Qt::ExpandedClientAreaHint, true);
 
 	/*
+	 * The page lays itself out in the area the system bars leave over. Qt
+	 * asks the window for that area - the safe area margins - and applies
+	 * it as the page's own margins, laying the page out again whenever it
+	 * changes.
+	 *
+	 * It also changes while the application is out of sight: on the way to
+	 * the recent tasks the window moves and the bars go away, and Qt is
+	 * told they leave no room at all. The page is laid out again for that,
+	 * unseen, and on the way back the answer does not always arrive in
+	 * time: the layout or its drawing stays as it was, and the page is
+	 * drawn over the whole screen with its toolbar behind the status bar.
+	 *
+	 * So the page takes the margins itself: the area is read from the
+	 * window and applied here, and an answer without a top - the one given
+	 * while the window is out of sight - is left out.
+	 */
+	window->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+	auto *margins_watch = new QTimer(window);
+	margins_watch->setInterval(250);
+	QObject::connect(margins_watch, &QTimer::timeout, window, [window]() {
+		QWindow *handle = window->windowHandle();
+		if (!handle)
+			return;
+		const QMargins margins = handle->safeAreaMargins();
+		if (margins.top() <= 0)
+			return;
+		if (window->contentsMargins() != margins)
+			window->setContentsMargins(margins);
+	});
+	margins_watch->start();
+
+	/*
 	 * Every press in the application is watched: a page moves with the
 	 * finger that lands on one of its controls, and a press that stays put
 	 * asks for the hint the control carries.
@@ -3378,6 +3410,34 @@ bool skip_memory_check()
 {
 	/* A phone reports a restricted /proc/meminfo; the number says nothing
 	 * about what the process can actually use. */
+	return true;
+}
+
+bool device_memory(uint64_t *total, uint64_t *available)
+{
+	/*
+	 * What the activity manager reports is what the phone's own memory
+	 * management goes by: totalMem is the memory the device has and
+	 * availMem what the system can still hand out, the reclaimable pages
+	 * included. There is no other way to ask - a phone's /proc/meminfo
+	 * does not say what a process can have.
+	 */
+	const jlong size = QJniObject::callStaticMethod<jlong>(
+		"com/weactstudio/u3logicanalyzer/PulseViewActivity",
+		"getTotalMemory", "()J");
+	if (size <= 0)
+		return false;
+
+	if (total)
+		*total = (uint64_t)size;
+
+	if (available) {
+		const jlong free_size = QJniObject::callStaticMethod<jlong>(
+			"com/weactstudio/u3logicanalyzer/PulseViewActivity",
+			"getAvailableMemory", "()J");
+		*available = free_size > 0 ? (uint64_t)free_size : 0;
+	}
+
 	return true;
 }
 

@@ -80,6 +80,11 @@ bool skip_memory_check()
 	return false;
 }
 
+bool device_memory(uint64_t *, uint64_t *)
+{
+	return false;
+}
+
 bool window_masks_supported()
 {
 	/* A way to see the drawing a phone gets without a phone. */

@@ -293,19 +293,32 @@ void show_message(QWidget *parent, const QString &title, const QString &text,
 /**
  * How much physical memory is left for allocation right now, in bytes.
  *
- * Windows reports the physical availability, Linux reads MemAvailable from
- * /proc/meminfo, which is the figure that accounts for what the page cache
- * can hand back, and macOS the free plus inactive pages. Returns 0 when the
- * figure cannot be had.
+ * Windows reports the physical availability, Android asks its activity
+ * manager, Linux reads MemAvailable from /proc/meminfo, which is the figure
+ * that accounts for what the page cache can hand back, and macOS the free
+ * plus inactive pages. Returns 0 when the figure cannot be had.
  */
 uint64_t available_memory();
 
 /**
- * What this process holds in physical memory right now, in bytes.
+ * What this process holds in memory right now, in bytes: the pages resident
+ * in RAM and, on Linux, the ones swapped out as well. A phone swaps a
+ * capture out long before it runs out of pages, and a figure that leaves
+ * those out reads far too small.
  *
- * @return the resident size in bytes, or 0 when the platform has no answer
+ * @return the size in bytes, or 0 when the platform has no answer
  */
 uint64_t process_memory();
+
+/**
+ * How much of its memory this device gives a capture, in bytes: a quarter
+ * of what the device reports (the rest stays with the system and with what
+ * the window itself takes). The copies a capture keeps and the mip map come
+ * out of this figure in MainBar::max_capture_data_bytes(). Zero where the
+ * device does not report its memory (a desktop), whose sample count
+ * selector has its own fixed limit instead.
+ */
+uint64_t capture_memory_budget();
 
 /**
  * The udev rule files the application ships that are not installed yet.

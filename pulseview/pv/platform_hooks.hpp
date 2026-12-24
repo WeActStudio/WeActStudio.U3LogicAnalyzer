@@ -23,6 +23,8 @@
 
 #include <QString>
 
+#include <cstdint>
+
 class QDockWidget;
 class QElapsedTimer;
 class QEvent;
@@ -80,6 +82,15 @@ bool skip_layout_restore();
  * rules file. Both are answered with "skip" where they do not apply. */
 bool skip_memory_check();
 bool skip_udev_check();
+
+/*
+ * The memory the platform reports for this device, in bytes: the total and
+ * what the system can still hand out. A phone answers from its activity
+ * manager, the figures its own memory management goes by; a desktop has no
+ * such service and answers false, and the callers read the system's own
+ * figures as they always have.
+ */
+bool device_memory(uint64_t *total, uint64_t *available);
 
 /*
  * Answers an event before it is delivered, for the cases where the platform

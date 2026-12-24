@@ -23,6 +23,7 @@
 #include "sweeptimingwidget.hpp"
 #include <QDebug>
 #include <cassert>
+#include <cmath>
 #include <cstdlib>
 #include <vector>
 #include <string>
@@ -298,17 +299,27 @@ uint64_t SweepTimingWidget::value() const
 
 void SweepTimingWidget::set_time_value(uint64_t value, uint64_t sampleRate)
 {
-	int best_match = list_.count() - 1;
-	bool is_best_match = false;
+	/*
+	 * The entry that matches the value, or the one nearest to it. The list
+	 * is rebuilt whenever its ceiling moves - a channel filter turned on
+	 * halves the capture a phone may take - and a value that is no longer
+	 * on the list has to come down to what is there instead of falling to
+	 * the shortest entry.
+	 */
+	const double units = (double)value / (double)sampleRate * 10000.0;
+	int best_match = 0;
+	double best_variance = -1.0;
 	for (int i = 0; i < list_.count(); i++) {
-		if (((double)value / (double)sampleRate) * 10000 == pData[i]){
+		const double variance = fabs(units - (double)pData[i]);
+		if (variance == 0.0) {
 			best_match = i;
-			is_best_match = true;
 			break;
 		}
+		if (best_variance < 0.0 || variance < best_variance) {
+			best_variance = variance;
+			best_match = i;
+		}
 	}
-	if (is_best_match == false)
-		best_match = 0;
 	list_.setCurrentIndex(best_match);
 }
 

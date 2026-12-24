@@ -28,6 +28,7 @@
 #include <sys/stat.h>
 
 #include <QDebug>
+#include <QTimer>
 #include <QDir>
 #include <QFileInfo>
 #include <QApplication>
@@ -135,6 +136,12 @@ volatile int done_;
  */
 static const int MemoryCheckInterval = 64;
 static const uint64_t MemoryStopThreshold = 512ULL * 1024 * 1024;
+
+/*
+ * How long a repeated acquisition on an FX2 board waits before its next
+ * frame, in ms. See Session::on_notify_acq_done().
+ */
+static const int RepeatRestartMs = 120;
 
 namespace pv {
 
@@ -2313,6 +2320,22 @@ shared_ptr<data::SignalBase> Session::signalbase_from_channel(
 	return shared_ptr<data::SignalBase>();
 }
 
+/*
+ * The text of a failed step is the name of its error code - "generic/
+ * unspecified error" for SR_ERR - while what went wrong is in the lines
+ * libsigrok logged just before. They go under the code, so the dialog says
+ * which step refused instead of only that one did.
+ */
+static QString error_with_sr_log(const sigrok::Error &e)
+{
+	QString text = QString::fromUtf8(e.what());
+	for (const QString &line : logging.last_sr_messages()) {
+		if (!line.isEmpty() && !text.contains(line))
+			text += "\n" + line;
+	}
+	return text;
+}
+
 void Session::sample_thread_proc(function<void (const QString)> error_handler)
 {
 	assert(error_handler);
@@ -2378,7 +2401,7 @@ void Session::sample_thread_proc(function<void (const QString)> error_handler)
 	try {
 		device_->start();
 	} catch (Error& e) {
-		mainwindow_show_error(e.what());
+		mainwindow_show_error(error_with_sr_log(e));
 		is_repeat_acquisition_ = false;
 		{
 			/*
@@ -2399,7 +2422,7 @@ void Session::sample_thread_proc(function<void (const QString)> error_handler)
 	try {
 		device_->run();	
 	} catch (Error& e) {
-		mainwindow_show_error(e.what());
+		mainwindow_show_error(error_with_sr_log(e));
 		is_repeat_acquisition_ = false;
 		goto Stopped;
 	} catch (QString& e) {
@@ -2464,9 +2487,34 @@ void Session::on_notify_acq_done()
 	if (!is_repeat_acquisition_ || link_stop_reported_)
 		return;
 
-	start_capture([&](QString message) {
-		qDebug() << "Capture failed";
-	}); 
+	/*
+	 * An FX2 board (fx2lafw) does not take the start request that comes
+	 * the instant after the transfers of the previous frame were cancelled:
+	 * the request times out and the repeat ends in "capture failed". With a
+	 * short gap in between the board takes it as it should. The delay is
+	 * for that driver alone; every other one starts straight away, as it
+	 * always did.
+	 */
+	bool fx2 = false;
+	if (const shared_ptr<devices::HardwareDevice> hw =
+			dynamic_pointer_cast<devices::HardwareDevice>(device_)) {
+		const shared_ptr<sigrok::HardwareDevice> sr = hw->hardware_device();
+		fx2 = sr && sr->driver() && sr->driver()->name() == "fx2lafw";
+	}
+
+	auto restart = [this]() {
+		if (!is_repeat_acquisition_ || link_stop_reported_)
+			return;
+
+		start_capture([&](QString message) {
+			qDebug() << "Capture failed";
+		});
+	};
+
+	if (fx2)
+		QTimer::singleShot(RepeatRestartMs, this, restart);
+	else
+		restart();
 }
 
 void Session::free_unused_memory()
@@ -2822,6 +2870,26 @@ void Session::feed_in_logic(shared_ptr<sigrok::Logic> logic)
 		if (available > 0 && available < MemoryStopThreshold) {
 			qDebug() << "Only" << (qulonglong)available
 				 << "bytes of memory left, stopping the capture.";
+			out_of_memory_ = true;
+			Q_EMIT memory_exhausted();
+			return;
+		}
+
+		/*
+		 * A phone's memory does not show in what is left of the system's:
+		 * swapped out, the capture reads as healthy long after it has
+		 * outgrown what the phone lets a process hold, and the system
+		 * then ends it. What a capture may take is known here - the
+		 * sample count selector is sized on the same figure - so the
+		 * process is stopped once what it holds walks past it, with one
+		 * MemoryStopThreshold on top left to the window itself.
+		 */
+		const uint64_t budget = pv::util::capture_memory_budget();
+		if (budget > 0 &&
+				pv::util::process_memory() > budget + MemoryStopThreshold) {
+			qDebug() << "The process holds"
+				 << (qulonglong)pv::util::process_memory()
+				 << "bytes, more than the capture is allowed; stopping.";
 			out_of_memory_ = true;
 			Q_EMIT memory_exhausted();
 			return;

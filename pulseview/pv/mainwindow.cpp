@@ -4153,6 +4153,9 @@ void MainWindow::refresh_after_repeat_stop(Session *session)
 	if (session->main_bar()) {
 		session->main_bar()->update_runstop_status(Session::Stopped);
 		session->main_bar()->set_capture_state(Session::Stopped);
+		/* Between two frames there is no state change to take the cover of
+		 * the capture down, so it is done here. */
+		session->main_bar()->drop_capture_cover();
 	}
 	if (session == last_focused_session_.get()) {
 		run_stop_button_->setIcon(icon_grey_);

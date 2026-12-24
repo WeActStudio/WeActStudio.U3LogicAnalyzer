@@ -150,6 +150,11 @@ public:
 
 	void set_capture_state(pv::Session::capture_state state);
 
+	/* A repeat that ended in the gap between two frames: the state the bar
+	 * was told about does not change again, so the cover of the capture is
+	 * taken down here. */
+	void drop_capture_cover();
+
 	void reset_device_selector();
 
 	QAction* action_new_view() const;
@@ -337,6 +342,14 @@ private:
 	/* Reports what the configured capture would take, in the lower right
 	 * corner of the view. Informs only: see Viewport::set_memory_note(). */
 	void update_memory_note();
+
+	/* How much raw sample data a capture may hold, in bytes: 18 GB on a
+	 * desktop, a share of the device's memory where the platform reports
+	 * it (see util::capture_memory_budget). */
+	double max_capture_data_bytes() const;
+
+	/* Samples kept per capture: one, or two while a channel filter is on. */
+	double capture_copies() const;
 
 public:
 	/* The window adds the pages up and hands the total back, because the

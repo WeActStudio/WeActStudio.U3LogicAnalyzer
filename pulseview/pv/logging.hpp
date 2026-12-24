@@ -65,6 +65,10 @@ public:
 	 * while the exception it throws only carries a generic error code. */
 	QString last_sr_message() const;
 
+	/* The last few libsigrok log lines, oldest first: what a failed start
+	 * or run logged on its way to the error code the exception carries. */
+	QStringList last_sr_messages() const;
+
 	void log(const QString &text, int source);
 
 	static void log_pv(QtMsgType type, const QMessageLogContext &context, const QString &msg);
@@ -85,6 +89,7 @@ private:
 	int buffer_size_;
 	QStringList buffer_;
 	QString last_sr_message_;
+	QStringList sr_tail_;
 	mutable mutex log_mutex_;
 };
 
