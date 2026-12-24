@@ -46,6 +46,12 @@
  */
 #define KEY_POLL_TIMEOUT_MS  20
 
+/*
+ * Timeout of the reads that drain the command endpoint before a capture
+ * is set up. An answer that timed out earlier may still be on its way at
+ * that point, and a single millisecond does not catch it on every host.
+ */
+#define CMD_FLUSH_TIMEOUT_MS 10
 
 #define PIPE_CMD            1       /* Command */
 #define PIPE_LOGIC_DATA     2       /* Logic analyzer data */
@@ -268,6 +274,18 @@ struct dev_context {
 	/* Data read thread */
 	GThread *read_thread;      /* Read thread */
 	GMutex mutex;              /* Mutex */
+
+	/*
+	 * Guards the command endpoint. A command and the answer to it are
+	 * one exchange, and two threads use the endpoint: the one that draws
+	 * the window, while the board key is polled, and the sampling
+	 * thread, which sets a capture up and takes it down. Without the
+	 * lock a reply can be read by the wrong caller - the key poll's
+	 * answer (0xb4) turns up where the answer to the parameters (0xb0)
+	 * is expected - and the capture fails to start. Recursive, because
+	 * the routines of a setup call each other.
+	 */
+	GRecMutex cmd_mutex;
 
 	/* Data read buffer */
 	size_t buffer_size;

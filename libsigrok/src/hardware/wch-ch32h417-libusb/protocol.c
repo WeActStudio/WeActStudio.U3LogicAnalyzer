@@ -159,9 +159,17 @@ SR_PRIV int ch32h417_libusb_send_command(struct sr_dev_inst *sdi,
 
 	io_length = PACKET_SIZE_OUT;
 
+	/*
+	 * The lock stays held until the answer has been read:
+	 * receive_response() releases it. A command the board does not answer
+	 * is released by its own wrapper right after the write.
+	 */
+	g_rec_mutex_lock(&devc->cmd_mutex);
+
 	if (!ch32h417_libusb_write_endpoint(devc->device_index, PIPE_CMD, out_buffer, &io_length))
 	{
 		sr_err("Endpoint write failed for command 0x%02x", cmd);
+		g_rec_mutex_unlock(&devc->cmd_mutex);
 		return SR_ERR;
 	}
 
@@ -191,6 +199,7 @@ SR_PRIV int ch32h417_libusb_receive_response(struct sr_dev_inst *sdi,
 	unsigned long io_length;
 	uint8_t resp_data_len;
 	int payload_len, avail, copied;
+	int ret = SR_OK;
 
 	devc = sdi->priv;
 
@@ -202,7 +211,8 @@ SR_PRIV int ch32h417_libusb_receive_response(struct sr_dev_inst *sdi,
 	if (!ch32h417_libusb_read_endpoint(devc->device_index, PIPE_CMD, resp_buffer, &io_length))
 	{
 		sr_err("Endpoint read failed for response");
-		return SR_ERR;
+		ret = SR_ERR;
+		goto out;
 	}
 
 	resp_len = (int)io_length;
@@ -212,14 +222,16 @@ SR_PRIV int ch32h417_libusb_receive_response(struct sr_dev_inst *sdi,
 	if (resp_len < 2)
 	{
 		sr_err("Response too short: %d bytes", resp_len);
-		return SR_ERR;
+		ret = SR_ERR;
+		goto out;
 	}
 
 	if (resp_buffer[0] != expected_cmd)
 	{
 		sr_err("Unexpected response: 0x%02x (expected 0x%02x)",
 			   resp_buffer[0], expected_cmd);
-		return SR_ERR;
+		ret = SR_ERR;
+		goto out;
 	}
 
 	resp_data_len = resp_buffer[1];
@@ -230,13 +242,15 @@ SR_PRIV int ch32h417_libusb_receive_response(struct sr_dev_inst *sdi,
 		{
 			sr_err("Response 0x%02x has no status byte (%d bytes)",
 				   expected_cmd, resp_len);
-			return SR_ERR;
+			ret = SR_ERR;
+			goto out;
 		}
 
 		if (resp_buffer[2] != 0x00)
 		{
 			sr_err("Command failed with status 0x%02x", resp_buffer[2]);
-			return SR_ERR;
+			ret = SR_ERR;
+			goto out;
 		}
 	}
 
@@ -272,7 +286,10 @@ SR_PRIV int ch32h417_libusb_receive_response(struct sr_dev_inst *sdi,
 
 	sr_dbg("Received response 0x%02x, len=%d", resp_buffer[0], copied);
 
-	return SR_OK;
+out:
+	/* The exchange is over: the next command, from any thread, may go out. */
+	g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 
@@ -444,9 +461,17 @@ SR_PRIV gboolean ch32h417_libusb_key_seq_changed(const struct sr_dev_inst *sdi)
 		return FALSE;
 
 	/*
-	 * This runs on the thread that draws the window, so it may not wait for
-	 * the acquisition timeout: a board that is listening answers at once,
-	 * and one that is not is better skipped than frozen for half a second.
+	 * The command channel carries one exchange at a time and a capture being
+	 * set up from the sampling thread holds it. This runs on the thread that
+	 * draws the window, so it does not wait behind the setup, and does not
+	 * cut into it either: the tick is skipped and the next one asks again.
+	 */
+	if (!g_rec_mutex_trylock(&devc->cmd_mutex))
+		return FALSE;
+
+	/*
+	 * A board that is listening answers at once, and one that is not is
+	 * better skipped than frozen for half a second.
 	 */
 	ch32h417_libusb_set_timeout_ex(devc->device_index,
 		KEY_POLL_TIMEOUT_MS, KEY_POLL_TIMEOUT_MS,
@@ -454,6 +479,8 @@ SR_PRIV gboolean ch32h417_libusb_key_seq_changed(const struct sr_dev_inst *sdi)
 	ret = ch32h417_libusb_get_logic_params(sdi, NULL, NULL, &seq);
 	ch32h417_libusb_set_timeout_ex(devc->device_index,
 		USB_TIMEOUT, USB_TIMEOUT, USB_TIMEOUT, USB_TIMEOUT);
+
+	g_rec_mutex_unlock(&devc->cmd_mutex);
 
 	if (ret != SR_OK)
 		return FALSE;
@@ -617,8 +644,15 @@ SR_PRIV int ch32h417_libusb_get_adc_channel(const struct sr_dev_inst *sdi,
  */
 SR_PRIV int ch32h417_libusb_start_logic(const struct sr_dev_inst *sdi)
 {
+	struct dev_context *devc = sdi->priv;
+	int ret;
+
 	sr_info("Starting logic acquisition");
-	return ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_START_LOGIC, 0, NULL);
+	ret = ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_START_LOGIC, 0, NULL);
+	/* Nothing answers this command: the channel is free again at once. */
+	if (ret == SR_OK)
+		g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 /*
@@ -626,8 +660,15 @@ SR_PRIV int ch32h417_libusb_start_logic(const struct sr_dev_inst *sdi)
  */
 SR_PRIV int ch32h417_libusb_stop_logic(const struct sr_dev_inst *sdi)
 {
+	struct dev_context *devc = sdi->priv;
+	int ret;
+
 	sr_info("Stopping logic acquisition");
-	return ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_STOP_LOGIC, 0, NULL);
+	ret = ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_STOP_LOGIC, 0, NULL);
+	/* Nothing answers this command: the channel is free again at once. */
+	if (ret == SR_OK)
+		g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 /*
@@ -635,8 +676,15 @@ SR_PRIV int ch32h417_libusb_stop_logic(const struct sr_dev_inst *sdi)
  */
 SR_PRIV int ch32h417_libusb_start_adc(const struct sr_dev_inst *sdi)
 {
+	struct dev_context *devc = sdi->priv;
+	int ret;
+
 	sr_info("Starting ADC acquisition");
-	return ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_START_ADC, 0, NULL);
+	ret = ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_START_ADC, 0, NULL);
+	/* Nothing answers this command: the channel is free again at once. */
+	if (ret == SR_OK)
+		g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 /*
@@ -644,8 +692,15 @@ SR_PRIV int ch32h417_libusb_start_adc(const struct sr_dev_inst *sdi)
  */
 SR_PRIV int ch32h417_libusb_stop_adc(const struct sr_dev_inst *sdi)
 {
+	struct dev_context *devc = sdi->priv;
+	int ret;
+
 	sr_info("Stopping ADC acquisition");
-	return ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_STOP_ADC, 0, NULL);
+	ret = ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_STOP_ADC, 0, NULL);
+	/* Nothing answers this command: the channel is free again at once. */
+	if (ret == SR_OK)
+		g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 /*
@@ -655,8 +710,15 @@ SR_PRIV int ch32h417_libusb_stop_adc(const struct sr_dev_inst *sdi)
  */
 SR_PRIV int ch32h417_libusb_enter_iap(const struct sr_dev_inst *sdi)
 {
+	struct dev_context *devc = sdi->priv;
+	int ret;
+
 	sr_info("Entering IAP mode for firmware upgrade");
-	return ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_ENTER_IAP, 0, NULL);
+	ret = ch32h417_libusb_send_command((struct sr_dev_inst *)sdi, CMD_ENTER_IAP, 0, NULL);
+	/* Nothing answers this command: the channel is free again at once. */
+	if (ret == SR_OK)
+		g_rec_mutex_unlock(&devc->cmd_mutex);
+	return ret;
 }
 
 /* Send the stop command and emit SR_DF_END */
@@ -723,6 +785,7 @@ SR_PRIV struct dev_context *ch32h417_libusb_dev_new(void)
 	devc->buffer_size = BUFFER_UPLOAD_SIZE;
 
 	g_mutex_init(&devc->mutex);
+	g_rec_mutex_init(&devc->cmd_mutex);
 
 	return devc;
 }
@@ -1766,13 +1829,22 @@ SR_PRIV void ch32h417_libusb_join_read_thread(struct sr_dev_inst *sdi)
 	devc->read_thread = NULL;
 }
 
-static void ch32h417_libusb_flush_cmd_endpoint(unsigned long index)
+static void ch32h417_libusb_flush_cmd_endpoint(struct dev_context *devc)
 {
 	uint8_t buffer[PACKET_SIZE_IN];
 	unsigned long io_length;
+	const unsigned long index = (unsigned long)devc->device_index;
 
-	/* Set the timeout to 0 ms */
-	if (!ch32h417_libusb_set_timeout_ex(index, 1, 1, 1, 1)) {
+	/*
+	 * The command channel is held for the whole drain: what is read here is
+	 * the answer to a command sent earlier, and reading it is what keeps the
+	 * next command from taking it for its own.
+	 */
+	g_rec_mutex_lock(&devc->cmd_mutex);
+
+	/* Reply reads get CMD_FLUSH_TIMEOUT_MS rather than a single millisecond:
+	 * the answer being drained may still be on its way. */
+	if (!ch32h417_libusb_set_timeout_ex(index, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS)) {
 		sr_warn("Failed to set timeout ex for device at index %lu", index);
 	}
 	g_usleep(1000);
@@ -1803,6 +1875,8 @@ static void ch32h417_libusb_flush_cmd_endpoint(unsigned long index)
 	}
 
 	g_usleep(1000);
+
+	g_rec_mutex_unlock(&devc->cmd_mutex);
 }
 
 /*
@@ -1832,7 +1906,7 @@ SR_PRIV int ch32h417_libusb_acquisition_start(const struct sr_dev_inst *sdi)
 
 	/* Flush endpoint 0 */
 	sr_info("Flushing cmd endpoint...");
-	ch32h417_libusb_flush_cmd_endpoint(devc->device_index);
+	ch32h417_libusb_flush_cmd_endpoint(devc);
 
 	/* Enable buffered upload */
 	if (!ch32h417_libusb_set_buf_upload_ex(devc->device_index, 0, PIPE_LOGIC_DATA, devc->buffer_size)) {

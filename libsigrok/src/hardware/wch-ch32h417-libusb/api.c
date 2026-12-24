@@ -154,13 +154,22 @@ static const uint16_t voltage_to_raw[][2] = {
 
 static char serial_number[256] = {0};
 
-static void ch32h417_libusb_flush_cmd_endpoint(unsigned long index)
+static void ch32h417_libusb_flush_cmd_endpoint(struct dev_context *devc)
 {
 	uint8_t buffer[PACKET_SIZE_IN];
 	unsigned long io_length;
+	const unsigned long index = (unsigned long)devc->device_index;
 
-	/* Set the timeout to 0 ms */
-	if (!ch32h417_libusb_set_timeout_ex(index, 1, 1, 1, 1)) {
+	/*
+	 * The command channel is held for the whole drain: what is read here is
+	 * the answer to a command sent earlier, and reading it is what keeps the
+	 * next command from taking it for its own.
+	 */
+	g_rec_mutex_lock(&devc->cmd_mutex);
+
+	/* Reply reads get CMD_FLUSH_TIMEOUT_MS rather than a single millisecond:
+	 * the answer being drained may still be on its way. */
+	if (!ch32h417_libusb_set_timeout_ex(index, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS, CMD_FLUSH_TIMEOUT_MS)) {
 		sr_warn("Failed to set timeout ex for device at index %lu", index);
 	}
 	g_usleep(1000);
@@ -185,6 +194,8 @@ static void ch32h417_libusb_flush_cmd_endpoint(unsigned long index)
 		g_usleep(1000);
 	}
 	g_usleep(1000);
+
+	g_rec_mutex_unlock(&devc->cmd_mutex);
 }
 
 /* Initialize the device communication parameters */
@@ -197,7 +208,7 @@ static void ch32h417_libusb_init_comm_params(struct dev_context *devc)
 	 */
 
 	/* Flush the PIPE_CMD endpoint */
-	ch32h417_libusb_flush_cmd_endpoint(devc->device_index);
+	ch32h417_libusb_flush_cmd_endpoint(devc);
 
 	/* Set the timeout */
 	if (!ch32h417_libusb_set_timeout_ex(devc->device_index, USB_TIMEOUT, USB_TIMEOUT, USB_TIMEOUT, USB_TIMEOUT)) {
@@ -584,6 +595,7 @@ static void dev_clear_private(void *priv)
 	devc->device_handle = NULL;
 
 	g_mutex_clear(&devc->mutex);
+	g_rec_mutex_clear(&devc->cmd_mutex);
 }
 
 /* Clear devices */
